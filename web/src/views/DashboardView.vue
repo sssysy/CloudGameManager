@@ -1,28 +1,84 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import {
-  Cpu,
-  Globe,
-  HardDrive,
-  ListOrdered,
-  Play,
-  Square,
-  RotateCw,
-  ExternalLink,
-  Container,
-  Server,
-  Gamepad2,
-  CheckCircle2,
-  XCircle,
-  ArrowUpCircle,
-} from 'lucide-vue-next'
 import { apiRequest, withTokenQuery } from '../api/client'
 import { notify, refreshOverview, store } from '../stores/manager'
 import StatusBadge from '../components/StatusBadge.vue'
+import MdIcon from '../components/md3/MdIcon.vue'
+import MdButton from '../components/md3/MdButton.vue'
+import MdProgressBar from '../components/md3/MdProgressBar.vue'
 
 const busyGame = ref<string | null>(null)
 
 const installedGames = computed(() => store.catalog.filter((g) => g.installed))
+
+const repoLinks = [
+  {
+    name: 'CloudGameUID',
+    role: '插件仓库',
+    url: 'https://github.com/Neroliu/CloudGameUID',
+  },
+  {
+    name: 'CloudGameManager',
+    role: '后端仓库',
+    url: 'https://github.com/Neroliu/CloudGameManager',
+  },
+]
+
+const toolchainItems = computed(() => {
+  const tools = store.systemInfo?.tools
+  return [
+    {
+      label: 'Git',
+      ok: Boolean(tools?.git),
+      detail: tools?.git ? '就绪' : '缺失',
+      critical: true,
+    },
+    {
+      label: 'git-lfs',
+      ok: Boolean(tools?.git_lfs),
+      detail: tools?.git_lfs ? '就绪' : '未装',
+      critical: false,
+    },
+    {
+      label: 'uv',
+      ok: Boolean(tools?.uv),
+      detail: tools?.uv ? '就绪' : 'pip 回退',
+      critical: false,
+    },
+    {
+      label: 'Chromium',
+      ok: Boolean(tools?.browser),
+      detail: tools?.browser ? '就绪' : '缺失',
+      critical: true,
+    },
+    {
+      label: 'chromedriver',
+      ok: Boolean(tools?.chromedriver),
+      detail: tools?.chromedriver ? '就绪' : '未装',
+      critical: false,
+    },
+    {
+      label: 'dotnet',
+      ok: Boolean(tools?.dotnet),
+      detail: tools?.dotnet ? '就绪' : '预构建',
+      critical: false,
+    },
+  ]
+})
+
+const activeChannelSummary = computed(() => {
+  const parts: string[] = []
+  if (store.browserStatus?.lease) {
+    parts.push(`任务 ${store.browserStatus.lease.game_id}/${store.browserStatus.lease.account_tag}`)
+  }
+  if (store.browserStatus?.pools?.login?.lease) {
+    parts.push(`登录 ${store.browserStatus.pools.login.lease.game_id}/${store.browserStatus.pools.login.lease.account_tag}`)
+  }
+  if ((store.nativeStatus?.active_lease_count ?? 0) > 0) {
+    parts.push(`协议云 ${store.nativeStatus?.active_lease_count} 租约`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : '当前无活跃租约'
+})
 
 function processTone(state: string): 'ok' | 'warn' | 'err' | 'muted' {
   if (state === 'running') return 'ok'
@@ -36,7 +92,7 @@ function processLabel(state: string): string {
     running: '运行中',
     starting: '启动中',
     stopped: '已停止',
-    error: '异常退出',
+    error: '异常',
     not_installed: '未安装',
   }
   return map[state] || state
@@ -62,80 +118,131 @@ function openNativeConsole(url: string) {
 
 <template>
   <div class="space-y-6">
-    <!-- Top KPI cards -->
+    <!-- Top KPI Bento Grid -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="surface-card rounded-2xl p-4">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-muted">运行环境</span>
-          <component
-            :is="store.systemInfo?.running_in_docker ? Container : Server"
-            class="h-4 w-4 text-sky-400"
-          />
+      <!-- Environment Card -->
+      <div class="md-card p-5 flex flex-col justify-between gap-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="md-label-md md-muted">运行环境</span>
+            <div class="mt-1.5 flex items-baseline gap-2">
+              <span class="md-display-metric !text-xl">
+                {{ store.systemInfo?.running_in_docker ? 'Docker 容器' : '本机宿主' }}
+              </span>
+            </div>
+          </div>
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style="
+              background-color: var(--md-sys-color-secondary-container);
+              color: var(--md-sys-color-on-secondary-container);
+            "
+          >
+            <MdIcon :name="store.systemInfo?.running_in_docker ? 'deployed_code' : 'dns'" :size="20" filled />
+          </div>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span class="text-xl font-semibold">
-            {{ store.systemInfo?.running_in_docker ? 'Docker 容器' : '本机宿主' }}
-          </span>
-          <span class="text-xs text-muted">v{{ store.systemInfo?.version || '-' }}</span>
-        </div>
-        <div class="mt-2 flex items-center gap-3 text-xs text-muted">
-          <span class="inline-flex items-center gap-1">
-            <Cpu class="h-3.5 w-3.5" /> CPU {{ store.systemInfo?.resources.cpu_percent ?? 0 }}%
-          </span>
-          <span class="inline-flex items-center gap-1">
-            <HardDrive class="h-3.5 w-3.5" /> 内存 {{ store.systemInfo?.resources.memory_percent ?? 0 }}%
-          </span>
+
+        <div class="space-y-2">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] md-muted tabular-nums">
+              <span class="inline-flex items-center gap-1">
+                <MdIcon name="memory" :size="14" /> CPU
+              </span>
+              <span class="font-mono font-medium">{{ store.systemInfo?.resources.cpu_percent ?? 0 }}%</span>
+            </div>
+            <MdProgressBar :value="store.systemInfo?.resources.cpu_percent ?? 0" :height="5" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] md-muted tabular-nums">
+              <span class="inline-flex items-center gap-1">
+                <MdIcon name="storage" :size="14" /> 内存
+              </span>
+              <span class="font-mono font-medium">{{ store.systemInfo?.resources.memory_percent ?? 0 }}%</span>
+            </div>
+            <MdProgressBar :value="store.systemInfo?.resources.memory_percent ?? 0" :height="5" />
+          </div>
         </div>
       </div>
 
-      <div class="surface-card rounded-2xl p-4 cursor-pointer hover:border-sky-500/50 transition" @click="store.activeTab = 'browser'">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-muted">双共享浏览器（任务 + 登录）</span>
-          <Globe class="h-4 w-4 text-emerald-400" />
+      <!-- Unified Runtime Channels Card (Browser + Native Protocol) -->
+      <div class="md-card-interactive p-5 flex flex-col justify-between gap-3" @click="store.activeTab = 'browser'">
+        <div class="flex items-start justify-between gap-2">
+          <span class="md-label-md md-muted">运行通道</span>
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style="
+              background-color: var(--md-sys-color-ok-container);
+              color: var(--md-sys-color-on-ok-container);
+            "
+          >
+            <MdIcon name="hub" :size="20" filled />
+          </div>
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2">
+
+        <div class="flex flex-wrap items-center gap-1.5">
           <StatusBadge
             :tone="store.browserStatus?.running ? 'ok' : 'muted'"
             :pulse="Boolean(store.browserStatus?.running)"
-            :label="`任务 :${store.browserStatus?.cdp_port ?? 9222} ${store.browserStatus?.running ? '活跃' : '休眠'}`"
+            :label="`任务浏览器 ${store.browserStatus?.running ? '活跃' : '休眠'}`"
           />
           <StatusBadge
             :tone="store.browserStatus?.pools?.login?.running ? 'info' : 'muted'"
             :pulse="Boolean(store.browserStatus?.pools?.login?.running)"
-            :label="`登录 :${store.browserStatus?.login_cdp_port ?? 9223} ${store.browserStatus?.pools?.login?.running ? '活跃' : '休眠'}`"
+            :label="`登录浏览器 ${store.browserStatus?.pools?.login?.running ? '活跃' : '休眠'}`"
+          />
+          <StatusBadge
+            :tone="store.nativeStatus?.running ? 'ok' : 'muted'"
+            :pulse="Boolean(store.nativeStatus?.running)"
+            :label="`协议云 ${store.nativeStatus?.running ? '活跃' : (store.nativeStatus?.available ? '待命' : '未装')}`"
           />
         </div>
-        <p class="mt-2 truncate text-xs text-muted">
-          <template v-if="store.browserStatus?.lease">
-            任务占用：{{ store.browserStatus.lease.game_id }}/{{ store.browserStatus.lease.account_tag }}
-          </template>
-          <template v-else-if="store.browserStatus?.pools?.login?.lease">
-            登录占用：{{ store.browserStatus.pools.login.lease.game_id }}/{{ store.browserStatus.pools.login.lease.account_tag }}
-          </template>
-          <template v-else>
-            任务与登录物理隔离 · 按需拉起
-          </template>
+
+        <p class="truncate text-xs md-muted">
+          {{ activeChannelSummary }}
         </p>
       </div>
 
-      <div class="surface-card rounded-2xl p-4 cursor-pointer hover:border-sky-500/50 transition" @click="store.activeTab = 'catalog'">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-muted">云游戏引擎</span>
-          <Gamepad2 class="h-4 w-4 text-indigo-400" />
+      <!-- Cloud Game Engines Card -->
+      <div class="md-card-interactive p-5 flex flex-col justify-between gap-3" @click="store.activeTab = 'catalog'">
+        <div class="flex items-start justify-between gap-2">
+          <span class="md-label-md md-muted">云游戏引擎</span>
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style="
+              background-color: var(--md-sys-color-primary-container);
+              color: var(--md-sys-color-on-primary-container);
+            "
+          >
+            <MdIcon name="sports_esports" :size="20" filled />
+          </div>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span class="text-xl font-semibold">{{ store.systemInfo?.running_count ?? 0 }}</span>
-          <span class="text-xs text-muted">/ {{ store.systemInfo?.installed_count ?? 0 }} 已安装</span>
+
+        <div class="flex items-baseline gap-2">
+          <span class="md-display-metric">{{ store.systemInfo?.running_count ?? 0 }}</span>
+          <span class="text-xs md-muted tabular-nums">
+            / {{ store.systemInfo?.installed_count ?? 0 }} 已安装
+          </span>
         </div>
-        <p class="mt-2 text-xs text-muted">支持目录内共 {{ store.catalog.length }} 个云游戏项目</p>
+
+        <div class="text-xs md-muted">运行中 / 已安装</div>
       </div>
 
-      <div class="surface-card rounded-2xl p-4 cursor-pointer hover:border-sky-500/50 transition" @click="store.activeTab = 'queue'">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-muted">双串行队列（任务 / 登录）</span>
-          <ListOrdered class="h-4 w-4 text-amber-400" />
+      <!-- Task Queue Card -->
+      <div class="md-card-interactive p-5 flex flex-col justify-between gap-3" @click="store.activeTab = 'queue'">
+        <div class="flex items-start justify-between gap-2">
+          <span class="md-label-md md-muted">任务队列</span>
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style="
+              background-color: var(--md-sys-color-warn-container);
+              color: var(--md-sys-color-on-warn-container);
+            "
+          >
+            <MdIcon name="playlist_play" :size="22" filled />
+          </div>
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2">
+
+        <div class="flex flex-wrap items-center gap-1.5">
           <StatusBadge
             :tone="store.queue.current ? 'info' : 'muted'"
             :pulse="Boolean(store.queue.current)"
@@ -147,8 +254,9 @@ function openNativeConsole(url: string) {
             :label="store.queue.login_current ? '登录会话中' : '登录空闲'"
           />
         </div>
-        <p class="mt-2 truncate text-xs text-muted">
-          等待：任务 {{ store.queue.waiting_count }} · 登录 {{ store.queue.login_waiting_count ?? 0 }}
+
+        <p class="truncate text-xs md-muted tabular-nums">
+          排队：任务 {{ store.queue.waiting_count }} · 登录 {{ store.queue.login_waiting_count ?? 0 }}
         </p>
       </div>
     </div>
@@ -156,161 +264,208 @@ function openNativeConsole(url: string) {
     <!-- Self-update available banner -->
     <div
       v-if="store.updateStatus?.update_available"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-5 py-3.5 text-xs"
+      style="
+        background-color: var(--md-sys-color-warn-container);
+        color: var(--md-sys-color-on-warn-container);
+      "
     >
-      <div class="flex items-center gap-2 text-amber-200">
-        <ArrowUpCircle class="h-4 w-4 shrink-0 text-amber-400" />
+      <div class="flex items-center gap-2.5 min-w-0">
+        <MdIcon name="upgrade" :size="20" filled />
         <span>
-          检测到 CloudGameManager 新版本
-          <span class="font-mono font-semibold">{{ store.updateStatus.remote_sha.slice(0, 7) }}</span>
-          （当前 <span class="font-mono">{{ store.updateStatus.current_sha ? store.updateStatus.current_sha.slice(0, 7) : 'unknown' }}</span>），无需重建 Docker 镜像即可在线热更新。
+          发现新版本 <span class="font-mono font-semibold">{{ store.updateStatus.remote_sha.slice(0, 7) }}</span>
         </span>
       </div>
-      <button
-        type="button"
-        class="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
-        @click="store.activeTab = 'settings'"
-      >
-        前往更新 →
-      </button>
+      <MdButton variant="filled" size="sm" icon="arrow_forward" @click="store.activeTab = 'settings'">
+        前往更新
+      </MdButton>
     </div>
 
-    <!-- Toolchain status bar -->
-    <div class="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
-      <div class="flex flex-wrap items-center gap-4">
-        <span class="font-medium text-muted">底座工具检测：</span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.git ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.git ? 'text-emerald-400' : 'text-rose-400'" />
-          Git {{ store.systemInfo?.tools.git ? '已就绪' : '未找到' }}
+    <!-- Toolchain Detection Chips -->
+    <div class="md-card px-5 py-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="md-label-md md-muted inline-flex items-center gap-1.5">
+          <MdIcon name="construction" :size="16" /> 环境依赖
         </span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.git_lfs ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.git_lfs ? 'text-emerald-400' : 'text-amber-400'" />
-          git-lfs {{ store.systemInfo?.tools.git_lfs ? '已就绪' : '未安装' }}
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.uv ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.uv ? 'text-emerald-400' : 'text-amber-400'" />
-          uv {{ store.systemInfo?.tools.uv ? '已就绪（极速安装）' : '未安装（回退 pip）' }}
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.browser ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.browser ? 'text-emerald-400' : 'text-rose-400'" />
-          Chromium {{ store.systemInfo?.tools.browser ? store.systemInfo.tools.browser : '未检测到' }}
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.chromedriver ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.chromedriver ? 'text-emerald-400' : 'text-amber-400'" />
-          chromedriver {{ store.systemInfo?.tools.chromedriver ? '已就绪' : '未检测到' }}
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <component :is="store.systemInfo?.tools.dotnet ? CheckCircle2 : XCircle" class="h-3.5 w-3.5" :class="store.systemInfo?.tools.dotnet ? 'text-emerald-400' : 'text-slate-400'" />
-          dotnet {{ store.systemInfo?.tools.dotnet ? '已就绪' : '未安装（BGI 使用预构建包）' }}
+        <span class="font-mono text-[11px] md-muted truncate">
+          {{ store.systemInfo?.data_dir || '-' }}
         </span>
       </div>
-      <span class="text-muted">数据目录：{{ store.systemInfo?.data_dir }}</span>
+
+      <div class="flex flex-wrap gap-2">
+        <span
+          v-for="tool in toolchainItems"
+          :key="tool.label"
+          class="md-chip"
+        >
+          <MdIcon
+            :name="tool.ok ? 'check_circle' : 'cancel'"
+            :size="15"
+            filled
+            :style="{
+              color: tool.ok
+                ? 'var(--md-sys-color-ok-solid)'
+                : tool.critical
+                  ? 'var(--md-sys-color-error)'
+                  : 'var(--md-sys-color-warn-solid)',
+            }"
+          />
+          <span class="font-medium" style="color: var(--md-sys-color-on-surface)">{{ tool.label }}</span>
+          <span class="opacity-80">{{ tool.detail }}</span>
+        </span>
+      </div>
     </div>
 
-    <!-- Installed games section -->
-    <div class="space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold tracking-wide">已安装的云游戏服务</h2>
-        <button
-          type="button"
-          class="text-xs font-medium text-sky-400 hover:underline"
-          @click="store.activeTab = 'catalog'"
-        >
-          前往游戏商店安装 →
-        </button>
+    <!-- Installed Games Section -->
+    <div class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="md-title-md">已安装的云游戏服务</h2>
+        <MdButton variant="text" size="sm" icon="storefront" @click="store.activeTab = 'catalog'">
+          游戏商店
+        </MdButton>
       </div>
 
-      <div v-if="installedGames.length === 0" class="surface-card rounded-2xl p-10 text-center">
-        <Gamepad2 class="mx-auto h-10 w-10 text-muted opacity-50" />
-        <p class="mt-3 text-sm font-medium">还没有安装任何云游戏项目</p>
-        <p class="mt-1 text-xs text-muted">前往「游戏商店」一键安装 OK-WW 等受支持的云游戏后端，或关联本地已有源码目录。</p>
-        <button
-          type="button"
-          class="mt-4 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-          @click="store.activeTab = 'catalog'"
+      <div v-if="installedGames.length === 0" class="md-card p-10 text-center">
+        <div
+          class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+          style="
+            background-color: var(--md-sys-color-surface-container-high);
+            color: var(--md-sys-color-on-surface-variant);
+          "
         >
-          打开游戏商店
-        </button>
+          <MdIcon name="sports_esports" :size="24" />
+        </div>
+        <p class="mt-3.5 md-title-md">尚未安装云游戏服务</p>
+        <div class="mt-4">
+          <MdButton variant="filled" icon="storefront" @click="store.activeTab = 'catalog'">
+            打开游戏商店
+          </MdButton>
+        </div>
       </div>
 
       <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div
           v-for="item in installedGames"
           :key="item.spec.id"
-          class="surface-card flex flex-col justify-between gap-4 rounded-2xl p-5"
+          class="md-card flex flex-col justify-between gap-4 p-5"
         >
           <div class="flex items-start justify-between gap-3">
-            <div>
-              <div class="flex items-center gap-2.5">
-                <h3 class="text-base font-semibold">{{ item.spec.name }}</h3>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="md-title-md">{{ item.spec.name }}</h3>
                 <StatusBadge
                   :tone="processTone(item.process.state)"
                   :pulse="item.process.running"
                   :label="processLabel(item.process.state)"
                 />
               </div>
-              <p class="mt-1 text-xs text-muted">
-                {{ item.spec.game_name }} · 内部端口 :{{ item.instance?.port }} · 浏览器模式：{{ item.instance?.browser_mode?.toUpperCase() }}
+              <p class="mt-1 text-xs md-muted">
+                {{ item.spec.game_name }} · :{{ item.instance?.port }} · {{ item.instance?.transport_mode === 'native' ? '协议云' : item.instance?.browser_mode?.toUpperCase() }}
               </p>
             </div>
-            <span v-if="item.instance?.commit_sha" class="elevated-card rounded-md px-2 py-0.5 font-mono text-[11px] text-muted">
+            <span
+              v-if="item.instance?.commit_sha"
+              class="md-chip font-mono text-[11px] shrink-0"
+            >
               #{{ item.instance.commit_sha }}
             </span>
           </div>
 
-          <div class="grid grid-cols-3 gap-2 rounded-xl bg-black/20 p-3 text-xs">
+          <div class="md-well grid grid-cols-3 gap-3 p-3.5 text-xs">
             <div>
-              <span class="text-muted">PID</span>
-              <div class="mt-0.5 font-mono font-medium">{{ item.process.pid ?? '-' }}</div>
+              <span class="md-label-sm md-muted">PID</span>
+              <div class="mt-0.5 font-mono font-semibold tabular-nums">{{ item.process.pid ?? '-' }}</div>
             </div>
             <div>
-              <span class="text-muted">内存占用</span>
-              <div class="mt-0.5 font-mono font-medium">{{ item.process.memory_mb }} MB</div>
+              <span class="md-label-sm md-muted">内存</span>
+              <div class="mt-0.5 font-mono font-semibold tabular-nums">{{ item.process.memory_mb }} MB</div>
             </div>
-            <div>
-              <span class="text-muted">转发前缀</span>
-              <div class="mt-0.5 truncate font-mono text-sky-400">{{ item.gateway_prefix }}</div>
+            <div class="min-w-0">
+              <span class="md-label-sm md-muted">代理前缀</span>
+              <div class="mt-0.5 truncate font-mono font-medium" style="color: var(--md-sys-color-primary)">
+                {{ item.gateway_prefix }}
+              </div>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button
+            <MdButton
               v-if="!item.process.running"
-              type="button"
-              :disabled="busyGame === item.spec.id"
-              class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              variant="success"
+              size="sm"
+              icon="play_arrow"
+              icon-filled
+              :loading="busyGame === item.spec.id"
               @click="controlGame(item.spec.id, 'start')"
             >
-              <Play class="h-3.5 w-3.5" /> 启动
-            </button>
-            <button
+              启动
+            </MdButton>
+            <MdButton
               v-else
-              type="button"
-              :disabled="busyGame === item.spec.id"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+              variant="danger-tonal"
+              size="sm"
+              icon="stop"
+              icon-filled
+              :loading="busyGame === item.spec.id"
               @click="controlGame(item.spec.id, 'stop')"
             >
-              <Square class="h-3.5 w-3.5" /> 停止
-            </button>
-            <button
-              type="button"
+              停止
+            </MdButton>
+            <MdButton
+              variant="tonal"
+              size="sm"
+              icon="restart_alt"
               :disabled="busyGame === item.spec.id"
-              class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs hover:border-sky-400/60 disabled:opacity-50"
               @click="controlGame(item.spec.id, 'restart')"
             >
-              <RotateCw class="h-3.5 w-3.5" /> 重启
-            </button>
-            <button
+              重启
+            </MdButton>
+            <MdButton
               v-if="item.process.running && item.webui_proxy_url"
-              type="button"
-              class="elevated-card ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-sky-400 hover:border-sky-400/60"
+              variant="outlined"
+              size="sm"
+              icon="open_in_new"
+              class="ml-auto"
               @click="openNativeConsole(item.webui_proxy_url)"
             >
-              <ExternalLink class="h-3.5 w-3.5" /> 原生控制台
-            </button>
+              原生控制台
+            </MdButton>
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- GitHub Project Links -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <a
+        v-for="repo in repoLinks"
+        :key="repo.url"
+        :href="repo.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="md-card-interactive md-state-layer flex items-center justify-between gap-4 p-5 no-underline"
+      >
+        <div class="flex items-center gap-4 min-w-0">
+          <div
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
+            style="
+              background-color: var(--md-sys-color-surface-container-highest);
+              color: var(--md-sys-color-on-surface);
+            "
+          >
+            <svg viewBox="0 0 24 24" class="h-6 w-6 fill-current" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="md-title-md truncate">{{ repo.name }}</div>
+            <div class="mt-0.5 text-xs md-muted">{{ repo.role }}</div>
+          </div>
+        </div>
+        <MdIcon name="open_in_new" :size="18" class="md-muted shrink-0" />
+      </a>
     </div>
   </div>
 </template>

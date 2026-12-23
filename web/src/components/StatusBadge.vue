@@ -1,55 +1,76 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import MdIcon from './md3/MdIcon.vue'
 
 const props = defineProps<{
   tone?: 'ok' | 'warn' | 'err' | 'info' | 'muted'
   pulse?: boolean
   label: string
+  icon?: string
 }>()
 
-const toneClass = computed(() => {
+const badgeStyle = computed(() => {
   switch (props.tone) {
     case 'ok':
-      return 'bg-emerald-500/12 text-emerald-400 border-emerald-500/30'
+      return {
+        backgroundColor: 'var(--md-sys-color-ok-container)',
+        color: 'var(--md-sys-color-on-ok-container)',
+      }
     case 'warn':
-      return 'bg-amber-500/12 text-amber-400 border-amber-500/30'
+      return {
+        backgroundColor: 'var(--md-sys-color-warn-container)',
+        color: 'var(--md-sys-color-on-warn-container)',
+      }
     case 'err':
-      return 'bg-rose-500/12 text-rose-400 border-rose-500/30'
+      return {
+        backgroundColor: 'var(--md-sys-color-error-container)',
+        color: 'var(--md-sys-color-on-error-container)',
+      }
     case 'info':
-      return 'bg-sky-500/12 text-sky-400 border-sky-500/30'
+      return {
+        backgroundColor: 'var(--md-sys-color-info-container)',
+        color: 'var(--md-sys-color-on-info-container)',
+      }
     default:
-      return 'bg-slate-500/12 text-slate-400 border-slate-500/30'
+      return {
+        backgroundColor: 'var(--md-sys-color-surface-container-highest)',
+        color: 'var(--md-sys-color-on-surface-variant)',
+      }
   }
 })
 
-const dotClass = computed(() => {
+const dotColor = computed(() => {
   switch (props.tone) {
     case 'ok':
-      return 'bg-emerald-400'
+      return 'var(--md-sys-color-ok-solid)'
     case 'warn':
-      return 'bg-amber-400'
+      return 'var(--md-sys-color-warn-solid)'
     case 'err':
-      return 'bg-rose-400'
+      return 'var(--md-sys-color-error)'
     case 'info':
-      return 'bg-sky-400'
+      return 'var(--md-sys-color-info-solid)'
     default:
-      return 'bg-slate-400'
+      return 'var(--md-sys-color-on-surface-variant)'
   }
 })
 </script>
 
 <template>
   <span
-    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
-    :class="toneClass"
+    class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap tabular-nums"
+    :style="badgeStyle"
   >
-    <span class="relative flex h-2 w-2">
+    <MdIcon v-if="icon" :name="icon" :size="14" filled :weight="500" />
+    <span v-else class="relative flex h-2 w-2 shrink-0">
       <span
         v-if="pulse"
-        class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
-        :class="dotClass"
+        class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
+        :style="{ backgroundColor: dotColor }"
       />
-      <span class="relative inline-flex h-2 w-2 rounded-full" :class="dotClass" />
+      <span
+        class="relative inline-flex h-2 w-2 rounded-full"
+        :style="{ backgroundColor: dotColor }"
+      />
     </span>
     {{ label }}
   </span>

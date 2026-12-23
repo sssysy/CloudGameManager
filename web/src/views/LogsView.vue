@@ -1,23 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Download, RefreshCw, FileText } from 'lucide-vue-next'
 import { apiRequest, withTokenQuery } from '../api/client'
 import { notify, store } from '../stores/manager'
 import type { LogFileItem } from '../types'
 import LogTerminal from '../components/LogTerminal.vue'
+import MdIcon from '../components/md3/MdIcon.vue'
+import MdButton from '../components/md3/MdButton.vue'
 
 const selectedChannel = ref('manager')
 const logFiles = ref<LogFileItem[]>([])
 
 const channels = computed(() => {
   const base = [
-    { id: 'manager', label: 'Manager 主日志' },
-    { id: 'browser', label: '共享浏览器' },
-    { id: 'queue', label: '任务队列' },
+    { id: 'manager', label: 'Manager', icon: 'dns' },
+    { id: 'browser', label: '运行通道', icon: 'hub' },
+    { id: 'queue', label: '任务队列', icon: 'playlist_play' },
   ]
   for (const g of store.catalog) {
     if (g.installed) {
-      base.push({ id: `game:${g.spec.id}`, label: `游戏: ${g.spec.id}` })
+      base.push({ id: `game:${g.spec.id}`, label: g.spec.id.toUpperCase(), icon: 'sports_esports' })
     }
   }
   return base
@@ -48,32 +49,24 @@ onMounted(loadFiles)
 </script>
 
 <template>
-  <div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-base font-semibold">实时日志与落盘调试中心</h2>
-        <p class="mt-0.5 text-xs text-muted">
-          Manager、BrowserHub、任务队列、安装 Job 与各游戏进程日志均自动轮转落盘，且自动脱敏访问令牌。
-        </p>
-      </div>
-    </div>
-
-    <!-- Channel Tabs -->
-    <div class="surface-card rounded-2xl p-4 space-y-4">
+  <div class="space-y-6">
+    <!-- Channel Filter Chips + Live Terminal -->
+    <div class="md-card p-5 space-y-4">
       <div class="flex flex-wrap gap-2">
         <button
           v-for="ch in channels"
           :key="ch.id"
           type="button"
-          class="rounded-xl px-3.5 py-1.5 text-xs font-medium transition"
-          :class="
-            selectedChannel === ch.id
-              ? 'bg-sky-500 text-slate-950 font-semibold'
-              : 'elevated-card text-muted hover:text-white'
-          "
+          class="md-filter-chip md-state-layer inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium cursor-pointer"
+          :class="selectedChannel === ch.id ? 'is-selected' : ''"
           @click="selectedChannel = ch.id"
         >
-          {{ ch.label }}
+          <MdIcon
+            :name="selectedChannel === ch.id ? 'check' : ch.icon"
+            :size="16"
+            :weight="selectedChannel === ch.id ? 600 : 400"
+          />
+          <span>{{ ch.label }}</span>
         </button>
       </div>
 
@@ -81,45 +74,39 @@ onMounted(loadFiles)
     </div>
 
     <!-- Disk Log Files -->
-    <div class="surface-card rounded-2xl p-5">
-      <div class="flex items-center justify-between">
+    <div class="md-card p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <FileText class="h-4 w-4 text-sky-400" />
-          <h3 class="text-sm font-semibold">磁盘落盘日志文件（自动轮转）</h3>
+          <MdIcon name="description" :size="20" style="color: var(--md-sys-color-primary)" />
+          <h3 class="md-title-sm">日志文件</h3>
         </div>
-        <button
-          type="button"
-          class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs hover:border-sky-400/60"
-          @click="loadFiles"
-        >
-          <RefreshCw class="h-3 w-3" /> 刷新列表
-        </button>
+        <MdButton variant="tonal" size="sm" icon="refresh" @click="loadFiles">
+          刷新
+        </MdButton>
       </div>
 
-      <div v-if="logFiles.length === 0" class="mt-3 text-xs text-muted">暂无日志文件。</div>
-      <div v-else class="mt-3 overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="border-b border-theme text-muted">
+      <div v-if="logFiles.length === 0" class="py-3 text-xs md-muted">
+        暂无日志文件
+      </div>
+      <div v-else class="overflow-x-auto">
+        <table class="md-table">
+          <thead>
             <tr>
-              <th class="pb-2 pr-3 font-medium">相对路径</th>
-              <th class="pb-2 pr-3 font-medium">大小</th>
-              <th class="pb-2 pr-3 font-medium">最后修改</th>
-              <th class="pb-2 text-right font-medium">操作</th>
+              <th>文件</th>
+              <th>大小</th>
+              <th>更新时间</th>
+              <th class="text-right">操作</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-white/5">
+          <tbody>
             <tr v-for="f in logFiles" :key="f.path">
-              <td class="py-2 pr-3 font-mono">{{ f.path }}</td>
-              <td class="py-2 pr-3 font-mono text-muted">{{ formatSize(f.size) }}</td>
-              <td class="py-2 pr-3 font-mono text-muted">{{ f.modified_at }}</td>
-              <td class="py-2 text-right">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sky-400 hover:bg-sky-500/10"
-                  @click="downloadFile(f.path)"
-                >
-                  <Download class="h-3.5 w-3.5" /> 下载
-                </button>
+              <td class="font-mono text-xs">{{ f.path }}</td>
+              <td class="font-mono text-xs md-muted tabular-nums">{{ formatSize(f.size) }}</td>
+              <td class="font-mono text-xs md-muted tabular-nums">{{ f.modified_at }}</td>
+              <td class="text-right">
+                <MdButton variant="tonal" size="sm" icon="download" @click="downloadFile(f.path)">
+                  下载
+                </MdButton>
               </td>
             </tr>
           </tbody>
@@ -128,3 +115,27 @@ onMounted(loadFiles)
     </div>
   </div>
 </template>
+
+<style scoped>
+.md-filter-chip {
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  transition:
+    border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial),
+    background-color var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects),
+    color var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects),
+    transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-filter-chip.is-selected {
+  border-radius: 12px;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 600;
+}
+
+.md-filter-chip:active {
+  transform: scale(0.97);
+}
+</style>

@@ -1,20 +1,58 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import {
-  Download,
-  RefreshCw,
-  Trash2,
-  Settings2,
-  Play,
-  Square,
-  Terminal,
-  ExternalLink,
-  X,
-} from 'lucide-vue-next'
 import { apiRequest, withTokenQuery } from '../api/client'
 import { notify, openJobDrawer, refreshAll, store } from '../stores/manager'
 import type { GameView, JobRecord } from '../types'
 import StatusBadge from '../components/StatusBadge.vue'
+import MdIcon from '../components/md3/MdIcon.vue'
+import MdButton from '../components/md3/MdButton.vue'
+import MdDialog from '../components/md3/MdDialog.vue'
+import MdSwitch from '../components/md3/MdSwitch.vue'
+import MdSelect from '../components/md3/MdSelect.vue'
+import MdSegmentedGroup from '../components/md3/MdSegmentedGroup.vue'
+
+interface GameDisplayMeta {
+  title: string
+  tags: string[]
+}
+
+const GAME_DISPLAY_META: Record<string, GameDisplayMeta> = {
+  okww: {
+    title: '鸣潮 (OK-WW)',
+    tags: ['鸣潮', 'Wuthering Waves', 'OKWW'],
+  },
+  m7a: {
+    title: '崩坏：星穹铁道 (March7th)',
+    tags: ['崩坏：星穹铁道', 'Honkai: Star Rail', 'M7A'],
+  },
+  okef: {
+    title: '明日方舟：终末地 (OK-EF)',
+    tags: ['明日方舟：终末地', 'Arknights: Endfield', 'OKEF'],
+  },
+  oknte: {
+    title: '异环 (OK-NTE)',
+    tags: ['异环', 'Neverness to Everness', 'OKNTE'],
+  },
+  bgi: {
+    title: '原神 (BetterGI)',
+    tags: ['原神', 'Genshin Impact', 'BetterGI'],
+  },
+}
+
+const installModeOptions = [
+  { value: 'git', label: 'Git 仓库安装', icon: 'cloud_download' },
+  { value: 'local', label: '本地目录关联', icon: 'folder_open' },
+]
+
+const browserModeOptions = [
+  { value: 'cdp', label: 'CDP 共享浏览器', description: '多项目复用同一浏览器，省内存（推荐）' },
+  { value: 'exclusive', label: '独占模式', description: '由子项目自行拉起独立浏览器' },
+]
+
+const transportModeOptions = [
+  { value: 'browser', label: '浏览器模式', description: '通用兼容模式（默认）' },
+  { value: 'native', label: '原生协议云', description: '低内存实验性模式' },
+]
 
 const installModalGame = ref<GameView | null>(null)
 const configModalGame = ref<GameView | null>(null)
@@ -46,6 +84,25 @@ const configForm = reactive({
   auto_wake: true,
   extra_env_text: '',
 })
+
+function gameTitle(game: GameView): string {
+  const mapped = GAME_DISPLAY_META[game.spec.id]
+  if (mapped) return mapped.title
+  const zh = game.spec.game_name.split('(')[0].trim()
+  const shortName = game.spec.name.replace(/\s*Headless$/i, '').trim()
+  return zh ? `${zh} (${shortName})` : shortName
+}
+
+function gameTags(game: GameView): string[] {
+  const mapped = GAME_DISPLAY_META[game.spec.id]
+  if (mapped) return mapped.tags
+  return game.spec.tags.slice(0, 3)
+}
+
+function gameRepoUrl(game: GameView): string {
+  const raw = game.spec.docs_url || game.instance?.repo_url || game.spec.default_repo_url || ''
+  return raw.replace(/\.git$/i, '')
+}
 
 function openInstallModal(game: GameView, reinstall = false) {
   installModalGame.value = game
@@ -179,21 +236,12 @@ function openNativeConsole(url: string) {
 
 <template>
   <div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-base font-semibold">支持的云游戏项目目录</h2>
-        <p class="mt-0.5 text-xs text-muted">
-          每个项目使用独立运行时环境（Python 虚拟环境或原生 .NET/二进制目录）隔离依赖，并接入共享无头浏览器中心与全局任务队列。
-        </p>
-      </div>
-    </div>
-
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <div v-for="game in store.catalog" :key="game.spec.id" class="surface-card flex flex-col gap-4 rounded-2xl p-5">
-        <div class="flex items-start justify-between gap-3">
+      <div v-for="game in store.catalog" :key="game.spec.id" class="md-card flex flex-col justify-between gap-4 p-5">
+        <div class="space-y-3">
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <h3 class="text-base font-semibold">{{ game.spec.name }}</h3>
+              <h3 class="md-title-md">{{ gameTitle(game) }}</h3>
               <StatusBadge
                 v-if="game.active_job"
                 tone="info"
@@ -204,336 +252,285 @@ function openNativeConsole(url: string) {
                 v-else-if="game.installed"
                 :tone="game.process.running ? 'ok' : 'muted'"
                 :pulse="game.process.running"
-                :label="game.process.running ? '已安装 · 运行中' : '已安装 · 已停止'"
+                :label="game.process.running ? '运行中' : '已停止'"
               />
               <StatusBadge v-else tone="muted" label="未安装" />
               <StatusBadge
                 v-if="game.installed && game.instance?.transport_mode === 'native'"
                 tone="info"
-                label="原生协议"
+                icon="bolt"
+                label="协议云"
               />
             </div>
-            <p class="mt-1 text-xs font-medium text-sky-400">{{ game.spec.game_name }}</p>
-            <p class="mt-2 text-xs leading-relaxed text-muted">{{ game.spec.description }}</p>
-          </div>
-        </div>
 
-        <div class="flex flex-wrap gap-1.5">
-          <span
-            v-for="tag in game.spec.tags"
-            :key="tag"
-            class="elevated-card rounded-md px-2 py-0.5 text-[11px] text-muted"
+            <a
+              v-if="gameRepoUrl(game)"
+              :href="gameRepoUrl(game)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-mono hover:underline"
+              style="color: var(--md-sys-color-on-surface-variant)"
+            >
+              <MdIcon name="link" :size="15" />
+              <span class="truncate">{{ gameRepoUrl(game) }}</span>
+              <MdIcon name="open_in_new" :size="13" />
+            </a>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            <span v-for="tag in gameTags(game)" :key="tag" class="md-chip !text-[11px] !py-0.5">
+              {{ tag }}
+            </span>
+          </div>
+
+          <div
+            v-if="game.installed && game.instance"
+            class="md-well grid grid-cols-2 gap-3 p-3.5 text-xs sm:grid-cols-4"
           >
-            {{ tag }}
-          </span>
-        </div>
-
-        <div v-if="game.installed && game.instance" class="grid grid-cols-2 gap-2 rounded-xl bg-black/20 p-3 text-xs sm:grid-cols-4">
-          <div>
-            <span class="text-muted">来源模式</span>
-            <div class="mt-0.5 font-medium">{{ game.instance.install_mode === 'local' ? '本地目录' : 'Git 仓库' }}</div>
-          </div>
-          <div>
-            <span class="text-muted">内网端口</span>
-            <div class="mt-0.5 font-mono">:{{ game.instance.port }}</div>
-          </div>
-          <div>
-            <span class="text-muted">版本提交</span>
-            <div class="mt-0.5 font-mono">{{ game.instance.commit_sha || '-' }}</div>
-          </div>
-          <div>
-            <span class="text-muted">浏览器模式</span>
-            <div class="mt-0.5 font-mono uppercase">{{ game.instance.browser_mode }}</div>
+            <div>
+              <span class="md-label-sm md-muted">来源</span>
+              <div class="mt-0.5 font-medium">
+                {{ game.instance.install_mode === 'local' ? '本地目录' : 'Git' }}
+              </div>
+            </div>
+            <div>
+              <span class="md-label-sm md-muted">端口</span>
+              <div class="mt-0.5 font-mono tabular-nums">:{{ game.instance.port }}</div>
+            </div>
+            <div>
+              <span class="md-label-sm md-muted">提交</span>
+              <div class="mt-0.5 font-mono truncate">{{ game.instance.commit_sha || '-' }}</div>
+            </div>
+            <div>
+              <span class="md-label-sm md-muted">模式</span>
+              <div class="mt-0.5 font-mono uppercase">
+                {{ game.instance.transport_mode === 'native' ? 'NATIVE' : game.instance.browser_mode }}
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 pt-1">
           <template v-if="game.active_job">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-              @click="openJobDrawer(game.active_job)"
-            >
-              <Terminal class="h-3.5 w-3.5" /> 查看实时进度
-            </button>
+            <MdButton variant="filled" size="sm" icon="terminal" @click="openJobDrawer(game.active_job)">
+              查看进度
+            </MdButton>
           </template>
           <template v-else-if="!game.installed">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-              @click="openInstallModal(game, false)"
-            >
-              <Download class="h-3.5 w-3.5" /> 安装到当前环境
-            </button>
+            <MdButton variant="filled" size="sm" icon="download" @click="openInstallModal(game, false)">
+              安装
+            </MdButton>
           </template>
           <template v-else>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
-              :class="
-                game.process.running
-                  ? 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-              "
+            <MdButton
+              :variant="game.process.running ? 'danger-tonal' : 'success'"
+              size="sm"
+              :icon="game.process.running ? 'stop' : 'play_arrow'"
+              icon-filled
               @click="toggleProcess(game)"
             >
-              <component :is="game.process.running ? Square : Play" class="h-3.5 w-3.5" />
               {{ game.process.running ? '停止' : '启动' }}
-            </button>
-            <button
-              type="button"
-              class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs hover:border-sky-400/60"
-              @click="triggerUpdate(game)"
-            >
-              <RefreshCw class="h-3.5 w-3.5" /> 更新
-            </button>
-            <button
-              type="button"
-              class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs hover:border-sky-400/60"
-              @click="openInstallModal(game, true)"
-            >
+            </MdButton>
+            <MdButton variant="tonal" size="sm" icon="sync" @click="triggerUpdate(game)">
+              更新
+            </MdButton>
+            <MdButton variant="outlined" size="sm" @click="openInstallModal(game, true)">
               重装
-            </button>
-            <button
-              type="button"
-              class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs hover:border-sky-400/60"
-              @click="openConfigModal(game)"
-            >
-              <Settings2 class="h-3.5 w-3.5" /> 配置
-            </button>
-            <button
+            </MdButton>
+            <MdButton variant="outlined" size="sm" icon="tune" @click="openConfigModal(game)">
+              配置
+            </MdButton>
+            <MdButton
               v-if="game.process.running && game.webui_proxy_url"
-              type="button"
-              class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-sky-400 hover:border-sky-400/60"
+              variant="tonal"
+              size="sm"
+              icon="open_in_new"
               @click="openNativeConsole(game.webui_proxy_url)"
             >
-              <ExternalLink class="h-3.5 w-3.5" /> 原生控制台
-            </button>
-            <button
-              type="button"
-              class="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10"
+              控制台
+            </MdButton>
+            <MdButton
+              variant="text"
+              size="sm"
+              icon="delete"
+              class="ml-auto !text-[var(--md-sys-color-error)]"
               @click="uninstallTarget = game"
             >
-              <Trash2 class="h-3.5 w-3.5" /> 卸载
-            </button>
+              卸载
+            </MdButton>
           </template>
         </div>
       </div>
     </div>
 
-    <!-- Install / Reinstall Modal -->
-    <div
-      v-if="installModalGame"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-      @click.self="installModalGame = null"
+    <!-- Install / Reinstall Dialog -->
+    <MdDialog
+      :open="Boolean(installModalGame)"
+      :title="`${installForm.reinstall ? '重装' : '安装'} ${installModalGame ? gameTitle(installModalGame) : ''}`"
+      icon="download"
+      @close="installModalGame = null"
     >
-      <div class="surface-card w-full max-w-lg rounded-2xl p-5 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold">
-            {{ installForm.reinstall ? '重装' : '安装' }} {{ installModalGame.spec.name }}
-          </h3>
-          <button type="button" class="rounded-lg p-1 text-muted hover:bg-white/10" @click="installModalGame = null">
-            <X class="h-4 w-4" />
-          </button>
-        </div>
+      <MdSegmentedGroup
+        :model-value="installForm.install_mode"
+        :options="installModeOptions"
+        full-width
+        @update:model-value="(val) => (installForm.install_mode = val as 'git' | 'local')"
+      />
 
-        <div class="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            class="rounded-xl border px-3 py-2 text-xs font-medium"
-            :class="installForm.install_mode === 'git' ? 'border-sky-400 bg-sky-500/15 text-sky-300' : 'border-theme text-muted'"
-            @click="installForm.install_mode = 'git'"
-          >
-            Git 仓库在线安装
-          </button>
-          <button
-            type="button"
-            class="rounded-xl border px-3 py-2 text-xs font-medium"
-            :class="installForm.install_mode === 'local' ? 'border-sky-400 bg-sky-500/15 text-sky-300' : 'border-theme text-muted'"
-            @click="installForm.install_mode = 'local'"
-          >
-            关联本地已有目录
-          </button>
+      <div v-if="installForm.install_mode === 'git'" class="space-y-3">
+        <div>
+          <label class="md-field-label">Git 仓库地址</label>
+          <input v-model="installForm.repo_url" class="md-input font-mono text-xs" />
         </div>
+        <div>
+          <label class="md-field-label">分支</label>
+          <input v-model="installForm.branch" class="md-input font-mono text-xs" />
+        </div>
+      </div>
+      <div v-else>
+        <label class="md-field-label">本地源码路径</label>
+        <input
+          v-model="installForm.local_source_path"
+          placeholder="/path/to/repo"
+          class="md-input font-mono text-xs"
+        />
+      </div>
 
-        <div v-if="installForm.install_mode === 'git'" class="space-y-3">
-          <div>
-            <label class="mb-1 block text-xs text-muted">Git 仓库地址</label>
-            <input v-model="installForm.repo_url" class="input-field" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs text-muted">分支</label>
-            <input v-model="installForm.branch" class="input-field" />
-          </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="md-field-label">内部端口</label>
+          <input v-model.number="installForm.port" type="number" class="md-input font-mono tabular-nums text-xs" />
         </div>
-        <div v-else>
-          <label class="mb-1 block text-xs text-muted">本地项目源码绝对路径</label>
-          <input
-            v-model="installForm.local_source_path"
-            placeholder="例如 /root/codex-home/okww/ok-wuthering-waves"
-            class="input-field"
+        <div>
+          <label class="md-field-label">浏览器模式</label>
+          <MdSelect
+            :model-value="installForm.browser_mode"
+            :options="browserModeOptions"
+            @update:model-value="(val) => (installForm.browser_mode = val as 'cdp' | 'exclusive')"
           />
         </div>
+      </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="mb-1 block text-xs text-muted">内部监听端口 (127.0.0.1)</label>
-            <input v-model.number="installForm.port" type="number" class="input-field" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs text-muted">共享浏览器模式</label>
-            <select v-model="installForm.browser_mode" class="input-field">
-              <option value="cdp">CDP 共享无头浏览器（推荐）</option>
-              <option value="exclusive">独占模式（由子项目自启）</option>
-            </select>
-          </div>
+      <div>
+        <label class="md-field-label">传输模式</label>
+        <MdSelect
+          :model-value="installForm.transport_mode"
+          :options="transportModeOptions"
+          @update:model-value="(val) => (installForm.transport_mode = val as 'browser' | 'native')"
+        />
+      </div>
+
+      <div class="md-group-stack">
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="installForm.auto_start" label="开机自动启动" class="w-full" />
         </div>
-
-        <div>
-          <label class="mb-1 block text-xs text-muted">云游戏传输模式</label>
-          <select v-model="installForm.transport_mode" class="input-field">
-            <option value="browser">浏览器模式（默认）</option>
-            <option value="native">原生协议模式（低内存实验性）</option>
-          </select>
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="installForm.auto_wake" label="任务自动唤醒" class="w-full" />
         </div>
-
-        <div class="flex flex-wrap gap-4 text-xs">
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="installForm.auto_start" type="checkbox" class="accent-sky-500" /> 随 Manager 自动启动
-          </label>
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="installForm.auto_wake" type="checkbox" class="accent-sky-500" /> 队列任务自动唤醒
-          </label>
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="installForm.skip_deps" type="checkbox" class="accent-sky-500" /> 跳过依赖安装
-          </label>
-        </div>
-
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="elevated-card rounded-lg px-3.5 py-2 text-xs" @click="installModalGame = null">
-            取消
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-            @click="submitInstall"
-          >
-            开始{{ installForm.reinstall ? '重装' : '安装' }}
-          </button>
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="installForm.skip_deps" label="跳过依赖安装" class="w-full" />
         </div>
       </div>
-    </div>
 
-    <!-- Instance Config Modal -->
-    <div
-      v-if="configModalGame"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-      @click.self="configModalGame = null"
+      <template #actions>
+        <MdButton variant="text" @click="installModalGame = null">取消</MdButton>
+        <MdButton variant="filled" icon="download" @click="submitInstall">
+          开始{{ installForm.reinstall ? '重装' : '安装' }}
+        </MdButton>
+      </template>
+    </MdDialog>
+
+    <!-- Instance Config Dialog -->
+    <MdDialog
+      :open="Boolean(configModalGame)"
+      :title="`配置 · ${configModalGame ? gameTitle(configModalGame) : ''}`"
+      icon="tune"
+      @close="configModalGame = null"
     >
-      <div class="surface-card w-full max-w-lg rounded-2xl p-5 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold">实例配置 · {{ configModalGame.spec.name }}</h3>
-          <button type="button" class="rounded-lg p-1 text-muted hover:bg-white/10" @click="configModalGame = null">
-            <X class="h-4 w-4" />
-          </button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="mb-1 block text-xs text-muted">内部端口</label>
-            <input v-model.number="configForm.port" type="number" class="input-field" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs text-muted">浏览器模式</label>
-            <select v-model="configForm.browser_mode" class="input-field">
-              <option value="cdp">CDP 共享无头浏览器</option>
-              <option value="exclusive">独占模式</option>
-            </select>
-          </div>
-        </div>
-
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label class="mb-1 block text-xs text-muted">云游戏传输模式</label>
-          <select v-model="configForm.transport_mode" class="input-field">
-            <option value="browser">浏览器模式（默认）</option>
-            <option value="native">原生协议模式（低内存实验性）</option>
-          </select>
+          <label class="md-field-label">内部端口</label>
+          <input v-model.number="configForm.port" type="number" class="md-input font-mono tabular-nums text-xs" />
         </div>
-
-        <div class="grid grid-cols-3 gap-3">
-          <div class="col-span-2">
-            <label class="mb-1 block text-xs text-muted">Git 仓库地址</label>
-            <input v-model="configForm.repo_url" class="input-field font-mono text-xs" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs text-muted">分支</label>
-            <input v-model="configForm.branch" class="input-field font-mono text-xs" />
-          </div>
-        </div>
-
-        <div class="flex flex-wrap gap-4 text-xs">
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="configForm.auto_start" type="checkbox" class="accent-sky-500" /> 开机自启
-          </label>
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="configForm.auto_restart" type="checkbox" class="accent-sky-500" /> 崩溃自动拉起
-          </label>
-          <label class="inline-flex items-center gap-2 cursor-pointer">
-            <input v-model="configForm.auto_wake" type="checkbox" class="accent-sky-500" /> 任务自动唤醒
-          </label>
-        </div>
-
         <div>
-          <label class="mb-1 block text-xs text-muted">额外环境变量（每行 KEY=VALUE）</label>
-          <textarea
-            v-model="configForm.extra_env_text"
-            rows="4"
-            placeholder="OKWW_LLM_VISION_ENABLED=true"
-            class="input-field font-mono text-xs"
+          <label class="md-field-label">浏览器模式</label>
+          <MdSelect
+            :model-value="configForm.browser_mode"
+            :options="browserModeOptions"
+            @update:model-value="(val) => (configForm.browser_mode = val as 'cdp' | 'exclusive')"
           />
         </div>
+      </div>
 
-        <div class="flex justify-end gap-2 pt-1">
-          <button type="button" class="elevated-card rounded-lg px-3.5 py-2 text-xs" @click="configModalGame = null">
-            取消
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-            @click="saveConfig"
-          >
-            保存配置
-          </button>
+      <div>
+        <label class="md-field-label">传输模式</label>
+        <MdSelect
+          :model-value="configForm.transport_mode"
+          :options="transportModeOptions"
+          @update:model-value="(val) => (configForm.transport_mode = val as 'browser' | 'native')"
+        />
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="sm:col-span-2">
+          <label class="md-field-label">Git 仓库地址</label>
+          <input v-model="configForm.repo_url" class="md-input font-mono text-xs" />
+        </div>
+        <div>
+          <label class="md-field-label">分支</label>
+          <input v-model="configForm.branch" class="md-input font-mono text-xs" />
         </div>
       </div>
-    </div>
 
-    <!-- Uninstall confirm modal -->
-    <div
-      v-if="uninstallTarget"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-      @click.self="uninstallTarget = null"
+      <div class="md-group-stack">
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="configForm.auto_start" label="开机自启" class="w-full" />
+        </div>
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="configForm.auto_restart" label="崩溃自动拉起" class="w-full" />
+        </div>
+        <div class="md-group-item px-4 py-3">
+          <MdSwitch v-model="configForm.auto_wake" label="任务自动唤醒" class="w-full" />
+        </div>
+      </div>
+
+      <div>
+        <label class="md-field-label">额外环境变量（每行 KEY=VALUE）</label>
+        <textarea
+          v-model="configForm.extra_env_text"
+          rows="4"
+          placeholder="KEY=VALUE"
+          class="md-input font-mono text-xs"
+        />
+      </div>
+
+      <template #actions>
+        <MdButton variant="text" @click="configModalGame = null">取消</MdButton>
+        <MdButton variant="filled" icon="save" @click="saveConfig">保存</MdButton>
+      </template>
+    </MdDialog>
+
+    <!-- Uninstall Confirm Dialog -->
+    <MdDialog
+      :open="Boolean(uninstallTarget)"
+      :title="`卸载 ${uninstallTarget ? gameTitle(uninstallTarget) : ''}？`"
+      icon="delete_forever"
+      max-width-class="max-w-md"
+      danger
+      @close="uninstallTarget = null"
     >
-      <div class="surface-card w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
-        <h3 class="text-base font-semibold text-rose-400">确认卸载 {{ uninstallTarget.spec.name }}？</h3>
-        <p class="text-xs text-muted">将停止运行中的进程并移除独立运行时环境（venv / bin）与托管源码。</p>
-        <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
-          <input v-model="keepDataOnUninstall" type="checkbox" class="accent-sky-500" />
-          保留配置、日志与浏览器登录态 Profile（推荐）
-        </label>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="elevated-card rounded-lg px-3.5 py-2 text-xs" @click="uninstallTarget = null">
-            取消
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400"
-            @click="confirmUninstall"
-          >
-            确认卸载
-          </button>
-        </div>
+      <div class="md-tonal-panel p-4">
+        <MdSwitch
+          v-model="keepDataOnUninstall"
+          label="保留配置、日志与登录态"
+          class="w-full"
+        />
       </div>
-    </div>
+
+      <template #actions>
+        <MdButton variant="text" @click="uninstallTarget = null">取消</MdButton>
+        <MdButton variant="danger" icon="delete" @click="confirmUninstall">确认卸载</MdButton>
+      </template>
+    </MdDialog>
   </div>
 </template>

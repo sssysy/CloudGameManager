@@ -1,5 +1,13 @@
 import { reactive } from 'vue'
 import { apiRequest, getStoredToken, setStoredToken, UnauthorizedError } from '../api/client'
+import {
+  applyMd3Theme,
+  DEFAULT_CUSTOM_SEED,
+  DEFAULT_THEME_PRESET,
+  normalizeHex,
+  type ThemeMode,
+  type ThemePresetId,
+} from '../theme/md3Theme'
 import type {
   BrowserProfile,
   BrowserStatus,
@@ -20,11 +28,38 @@ export interface ToastItem {
   text: string
 }
 
+const VALID_PRESETS: ThemePresetId[] = ['neutral', 'slate', 'sage', 'stone', 'custom']
+
+function loadStoredThemeMode(): ThemeMode {
+  const raw = localStorage.getItem('cgm_theme')
+  return raw === 'light' ? 'light' : 'dark'
+}
+
+function loadStoredThemePreset(): ThemePresetId {
+  const raw = localStorage.getItem('cgm_theme_preset') as ThemePresetId | null
+  return raw && VALID_PRESETS.includes(raw) ? raw : DEFAULT_THEME_PRESET
+}
+
+function loadStoredThemeSeed(): string {
+  const raw = localStorage.getItem('cgm_theme_seed')
+  return raw ? normalizeHex(raw, DEFAULT_CUSTOM_SEED) : DEFAULT_CUSTOM_SEED
+}
+
+function loadStoredNavExpanded(): boolean {
+  const raw = localStorage.getItem('cgm_nav_expanded')
+  if (raw === '0') return false
+  if (raw === '1') return true
+  return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+}
+
 let toastSeq = 1
 
 export const store = reactive({
   activeTab: 'dashboard' as NavTab,
-  theme: (localStorage.getItem('cgm_theme') || 'dark') as 'dark' | 'light',
+  theme: loadStoredThemeMode(),
+  themePreset: loadStoredThemePreset(),
+  themeSeed: loadStoredThemeSeed(),
+  navExpanded: loadStoredNavExpanded(),
   authModalOpen: false,
   authenticated: true,
   tokenInput: getStoredToken(),
@@ -48,10 +83,40 @@ export const store = reactive({
   toasts: [] as ToastItem[],
 })
 
-export function applyTheme(theme: 'dark' | 'light') {
+export function syncActiveTheme() {
+  applyMd3Theme(store.theme, store.themePreset, store.themeSeed)
+}
+
+export function applyTheme(theme: ThemeMode) {
   store.theme = theme
   localStorage.setItem('cgm_theme', theme)
-  document.documentElement.classList.toggle('light', theme === 'light')
+  syncActiveTheme()
+}
+
+export function applyThemePreset(preset: ThemePresetId) {
+  store.themePreset = preset
+  localStorage.setItem('cgm_theme_preset', preset)
+  syncActiveTheme()
+}
+
+export function applyCustomThemeSeed(seedHex: string) {
+  const normalized = normalizeHex(seedHex, store.themeSeed)
+  store.themeSeed = normalized
+  store.themePreset = 'custom'
+  localStorage.setItem('cgm_theme_seed', normalized)
+  localStorage.setItem('cgm_theme_preset', 'custom')
+  syncActiveTheme()
+}
+
+export function resetThemeToDefault() {
+  store.themePreset = DEFAULT_THEME_PRESET
+  localStorage.setItem('cgm_theme_preset', DEFAULT_THEME_PRESET)
+  syncActiveTheme()
+}
+
+export function toggleNavExpanded() {
+  store.navExpanded = !store.navExpanded
+  localStorage.setItem('cgm_nav_expanded', store.navExpanded ? '1' : '0')
 }
 
 export function notify(text: string, kind: 'success' | 'error' | 'info' = 'info') {
@@ -60,7 +125,7 @@ export function notify(text: string, kind: 'success' | 'error' | 'info' = 'info'
   setTimeout(() => {
     const idx = store.toasts.findIndex((t) => t.id === id)
     if (idx !== -1) store.toasts.splice(idx, 1)
-  }, 4000)
+  }, 4200)
 }
 
 function handleErr(err: unknown, silent = false) {

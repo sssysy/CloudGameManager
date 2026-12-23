@@ -1,14 +1,34 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { Plus, StopCircle, Trash2, CheckCircle2, Clock, X } from 'lucide-vue-next'
 import { apiRequest, withTokenQuery } from '../api/client'
 import { notify, refreshOverview, store } from '../stores/manager'
 import StatusBadge from '../components/StatusBadge.vue'
+import MdIcon from '../components/md3/MdIcon.vue'
+import MdButton from '../components/md3/MdButton.vue'
+import MdDialog from '../components/md3/MdDialog.vue'
+import MdSelect from '../components/md3/MdSelect.vue'
+import MdSegmentedGroup from '../components/md3/MdSegmentedGroup.vue'
 
 const showEnqueueModal = ref(false)
 let es: EventSource | null = null
 
 const installedGames = computed(() => store.catalog.filter((g) => g.installed))
+
+const gameSelectOptions = computed(() => {
+  if (installedGames.value.length === 0) {
+    return [{ value: 'okww', label: 'okww（未安装）' }]
+  }
+  return installedGames.value.map((g) => ({
+    value: g.spec.id,
+    label: `${g.spec.name} (${g.spec.id})`,
+  }))
+})
+
+const kindOptions = [
+  { value: 'run_tasks', label: '多任务 / 每日' },
+  { value: 'single_task', label: '单任务' },
+  { value: 'login_session', label: '登录会话' },
+]
 
 const DEFAULT_TASK_BY_GAME: Record<string, string> = {
   okww: 'DailyTask',
@@ -140,302 +160,335 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-base font-semibold">双串行队列（任务队列 + 登录队列）</h2>
-        <p class="mt-0.5 text-xs text-muted">
-          游戏任务队列（任务浏览器池）与登录会话队列（登录浏览器池）独立并行执行，互不阻塞，同账号自动串行保护 Profile。
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
+  <div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="md-title-md">当前队列</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <MdButton
           v-if="store.queue.waiting_count > 0 || (store.queue.login_waiting_count || 0) > 0"
-          type="button"
-          class="elevated-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-rose-300 hover:border-rose-400/60"
+          variant="danger-tonal"
+          size="sm"
+          icon="delete_sweep"
           @click="clearWaiting('all')"
         >
-          <Trash2 class="h-3.5 w-3.5" /> 清空全部等待
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-          @click="openEnqueueModal"
-        >
-          <Plus class="h-3.5 w-3.5" /> 手动入队测试
-        </button>
+          清空全部等待
+        </MdButton>
+        <MdButton variant="filled" size="sm" icon="add" @click="openEnqueueModal">
+          手动入队
+        </MdButton>
       </div>
     </div>
 
     <!-- Dual Active + Waiting Panels -->
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <!-- Task Queue Panel -->
-      <div class="surface-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold">任务队列（Task Pool）</h3>
+      <div class="md-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <button
+            <MdIcon name="play_lesson" :size="20" filled style="color: var(--md-sys-color-primary)" />
+            <h3 class="md-title-sm">游戏任务队列</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <MdButton
               v-if="store.queue.waiting_count > 0"
-              type="button"
-              class="elevated-card rounded-lg px-2.5 py-1 text-xs text-rose-300"
+              variant="text"
+              size="sm"
+              class="!text-[var(--md-sys-color-error)]"
               @click="clearWaiting('task')"
             >
               清空等待
-            </button>
-            <button
+            </MdButton>
+            <MdButton
               v-if="store.queue.current"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+              variant="danger-tonal"
+              size="sm"
+              icon="stop_circle"
               @click="stopCurrent('task')"
             >
-              <StopCircle class="h-3.5 w-3.5" /> 强停任务
-            </button>
+              强停
+            </MdButton>
           </div>
         </div>
 
-        <div v-if="!store.queue.current" class="rounded-xl bg-black/20 p-5 text-center text-xs text-muted">
-          任务队列空闲。
+        <div v-if="!store.queue.current" class="md-well p-6 text-center text-xs md-muted">
+          当前空闲
         </div>
-        <div v-else class="grid grid-cols-2 gap-3 rounded-xl bg-black/25 p-3.5 text-xs">
+        <div v-else class="md-tonal-panel grid grid-cols-2 gap-3.5 p-4 text-xs">
           <div>
-            <span class="text-muted">Task ID / 来源</span>
-            <div class="mt-0.5 font-mono font-medium">{{ store.queue.current.task_id }} ({{ store.queue.current.source }})</div>
+            <span class="md-label-sm md-muted">Task ID</span>
+            <div class="mt-0.5 font-mono font-medium truncate">
+              {{ store.queue.current.task_id }} ({{ store.queue.current.source }})
+            </div>
           </div>
           <div>
-            <span class="text-muted">游戏 / 账号</span>
-            <div class="mt-0.5 font-medium">{{ store.queue.current.game_id }} / {{ store.queue.current.account_tag }}</div>
+            <span class="md-label-sm md-muted">游戏 / 账号</span>
+            <div class="mt-0.5 font-medium">
+              {{ store.queue.current.game_id }} / {{ store.queue.current.account_tag }}
+            </div>
           </div>
           <div>
-            <span class="text-muted">状态</span>
-            <div class="mt-0.5">
+            <span class="md-label-sm md-muted">状态</span>
+            <div class="mt-1">
               <StatusBadge :tone="statusTone(store.queue.current.status)" pulse :label="store.queue.current.status" />
             </div>
           </div>
           <div>
-            <span class="text-muted">任务池租约</span>
-            <div class="mt-0.5 font-mono text-sky-400">{{ store.queue.current.lease_id || '申请中...' }}</div>
+            <span class="md-label-sm md-muted">租约</span>
+            <div class="mt-0.5 font-mono truncate" style="color: var(--md-sys-color-primary)">
+              {{ store.queue.current.lease_id || '申请中...' }}
+            </div>
           </div>
         </div>
 
-        <div>
-          <div class="text-xs font-medium text-muted">等待中的任务（{{ store.queue.waiting_count }}）</div>
-          <div v-if="store.queue.waiting.length === 0" class="mt-2 text-xs text-muted">暂无排队中的任务。</div>
-          <div v-else class="mt-2 space-y-2">
+        <div class="space-y-2.5">
+          <div class="md-label-md md-muted tabular-nums">
+            等待中（{{ store.queue.waiting_count }}）
+          </div>
+          <div v-if="store.queue.waiting.length === 0" class="text-xs md-muted">
+            暂无排队任务
+          </div>
+          <div v-else class="md-group-stack">
             <div
               v-for="t in store.queue.waiting"
               :key="t.task_id"
-              class="elevated-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
+              class="md-group-item flex items-center justify-between gap-2 px-4 py-3 text-xs"
             >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-500/20 font-mono text-[11px] text-sky-300">
+              <div class="flex items-center gap-3 min-w-0">
+                <span
+                  class="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums"
+                  style="
+                    background-color: var(--md-sys-color-secondary-container);
+                    color: var(--md-sys-color-on-secondary-container);
+                  "
+                >
                   #{{ t.position }}
                 </span>
-                <div class="truncate">
+                <div class="min-w-0">
                   <div class="font-medium truncate">{{ t.game_id }} · {{ t.kind }}（{{ t.account_tag }}）</div>
-                  <div class="text-[11px] text-muted">ID: {{ t.task_id }} · 优先级: {{ t.priority }}</div>
+                  <div class="text-[11px] md-muted font-mono truncate">
+                    {{ t.task_id }} · 优先级 {{ t.priority }}
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                class="shrink-0 rounded-lg px-2 py-1 text-rose-400 hover:bg-rose-500/10"
+              <MdButton
+                variant="text"
+                size="sm"
+                class="!text-[var(--md-sys-color-error)]"
                 @click="cancelTask(t.task_id)"
               >
                 取消
-              </button>
+              </MdButton>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Login Queue Panel -->
-      <div class="surface-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold">登录队列（Login Pool）</h3>
+      <div class="md-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <button
+            <MdIcon name="passkey" :size="20" filled style="color: var(--md-sys-color-warn-solid)" />
+            <h3 class="md-title-sm">登录会话队列</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <MdButton
               v-if="(store.queue.login_waiting_count || 0) > 0"
-              type="button"
-              class="elevated-card rounded-lg px-2.5 py-1 text-xs text-rose-300"
+              variant="text"
+              size="sm"
+              class="!text-[var(--md-sys-color-error)]"
               @click="clearWaiting('login')"
             >
               清空等待
-            </button>
-            <button
+            </MdButton>
+            <MdButton
               v-if="store.queue.login_current"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+              variant="success"
+              size="sm"
+              icon="check_circle"
               @click="completeLogin(store.queue.login_current.task_id)"
             >
-              <CheckCircle2 class="h-3.5 w-3.5" /> 完成登录
-            </button>
-            <button
+              完成登录
+            </MdButton>
+            <MdButton
               v-if="store.queue.login_current"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+              variant="danger-tonal"
+              size="sm"
+              icon="stop_circle"
               @click="stopCurrent('login')"
             >
-              <StopCircle class="h-3.5 w-3.5" /> 中止
-            </button>
+              中止
+            </MdButton>
           </div>
         </div>
 
-        <div v-if="!store.queue.login_current" class="rounded-xl bg-black/20 p-5 text-center text-xs text-muted">
-          登录队列空闲（与任务队列并行，不互相阻塞）。
+        <div v-if="!store.queue.login_current" class="md-well p-6 text-center text-xs md-muted">
+          当前空闲
         </div>
-        <div v-else class="grid grid-cols-2 gap-3 rounded-xl bg-black/25 p-3.5 text-xs">
+        <div v-else class="md-tonal-panel grid grid-cols-2 gap-3.5 p-4 text-xs">
           <div>
-            <span class="text-muted">Session ID / 来源</span>
-            <div class="mt-0.5 font-mono font-medium">{{ store.queue.login_current.task_id }} ({{ store.queue.login_current.source }})</div>
+            <span class="md-label-sm md-muted">Session ID</span>
+            <div class="mt-0.5 font-mono font-medium truncate">
+              {{ store.queue.login_current.task_id }} ({{ store.queue.login_current.source }})
+            </div>
           </div>
           <div>
-            <span class="text-muted">游戏 / 账号</span>
-            <div class="mt-0.5 font-medium">{{ store.queue.login_current.game_id }} / {{ store.queue.login_current.account_tag }}</div>
+            <span class="md-label-sm md-muted">游戏 / 账号</span>
+            <div class="mt-0.5 font-medium">
+              {{ store.queue.login_current.game_id }} / {{ store.queue.login_current.account_tag }}
+            </div>
           </div>
           <div>
-            <span class="text-muted">状态</span>
-            <div class="mt-0.5">
+            <span class="md-label-sm md-muted">状态</span>
+            <div class="mt-1">
               <StatusBadge :tone="statusTone(store.queue.login_current.status)" pulse :label="store.queue.login_current.status" />
             </div>
           </div>
           <div>
-            <span class="text-muted">登录池租约</span>
-            <div class="mt-0.5 font-mono text-amber-300">{{ store.queue.login_current.lease_id || '申请中...' }}</div>
+            <span class="md-label-sm md-muted">租约</span>
+            <div class="mt-0.5 font-mono truncate" style="color: var(--md-sys-color-warn-solid)">
+              {{ store.queue.login_current.lease_id || '申请中...' }}
+            </div>
           </div>
         </div>
 
-        <div>
-          <div class="text-xs font-medium text-muted">等待中的登录会话（{{ store.queue.login_waiting_count ?? 0 }}）</div>
-          <div v-if="!store.queue.login_waiting || store.queue.login_waiting.length === 0" class="mt-2 text-xs text-muted">
-            暂无排队中的登录会话。
+        <div class="space-y-2.5">
+          <div class="md-label-md md-muted tabular-nums">
+            等待中（{{ store.queue.login_waiting_count ?? 0 }}）
           </div>
-          <div v-else class="mt-2 space-y-2">
+          <div
+            v-if="!store.queue.login_waiting || store.queue.login_waiting.length === 0"
+            class="text-xs md-muted"
+          >
+            暂无排队会话
+          </div>
+          <div v-else class="md-group-stack">
             <div
               v-for="t in store.queue.login_waiting"
               :key="t.task_id"
-              class="elevated-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
+              class="md-group-item flex items-center justify-between gap-2 px-4 py-3 text-xs"
             >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 font-mono text-[11px] text-amber-300">
+              <div class="flex items-center gap-3 min-w-0">
+                <span
+                  class="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums"
+                  style="
+                    background-color: var(--md-sys-color-warn-container);
+                    color: var(--md-sys-color-on-warn-container);
+                  "
+                >
                   #{{ t.position }}
                 </span>
-                <div class="truncate">
+                <div class="min-w-0">
                   <div class="font-medium truncate">{{ t.game_id }} · 登录（{{ t.account_tag }}）</div>
-                  <div class="text-[11px] text-muted">ID: {{ t.task_id }} · 优先级: {{ t.priority }}</div>
+                  <div class="text-[11px] md-muted font-mono truncate">
+                    {{ t.task_id }} · 优先级 {{ t.priority }}
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                class="shrink-0 rounded-lg px-2 py-1 text-rose-400 hover:bg-rose-500/10"
+              <MdButton
+                variant="text"
+                size="sm"
+                class="!text-[var(--md-sys-color-error)]"
                 @click="cancelTask(t.task_id)"
               >
                 取消
-              </button>
+              </MdButton>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- History -->
-    <div class="surface-card rounded-2xl p-5">
+    <!-- Execution History -->
+    <div class="md-card p-5 space-y-3">
       <div class="flex items-center gap-2">
-        <Clock class="h-4 w-4 text-muted" />
-        <h3 class="text-sm font-semibold">近期执行历史</h3>
+        <MdIcon name="history" :size="20" class="md-muted" />
+        <h3 class="md-title-sm">执行历史</h3>
       </div>
-      <div v-if="store.queue.history.length === 0" class="mt-3 text-xs text-muted">暂无历史执行记录。</div>
-      <div v-else class="mt-3 overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="border-b border-theme text-muted">
+
+      <div v-if="store.queue.history.length === 0" class="text-xs md-muted py-4">
+        暂无历史记录
+      </div>
+      <div v-else class="overflow-x-auto">
+        <table class="md-table">
+          <thead>
             <tr>
-              <th class="pb-2 pr-3 font-medium">Task ID</th>
-              <th class="pb-2 pr-3 font-medium">游戏 / 账号</th>
-              <th class="pb-2 pr-3 font-medium">类型</th>
-              <th class="pb-2 pr-3 font-medium">状态</th>
-              <th class="pb-2 pr-3 font-medium">完成时间</th>
-              <th class="pb-2 font-medium">结果 / 错误</th>
+              <th>Task ID</th>
+              <th>游戏 / 账号</th>
+              <th>类型</th>
+              <th>状态</th>
+              <th>完成时间</th>
+              <th>结果</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-white/5">
+          <tbody>
             <tr v-for="h in store.queue.history" :key="h.task_id">
-              <td class="py-2.5 pr-3 font-mono">{{ h.task_id }}</td>
-              <td class="py-2.5 pr-3">{{ h.game_id }} / {{ h.account_tag }}</td>
-              <td class="py-2.5 pr-3">{{ h.kind }}</td>
-              <td class="py-2.5 pr-3">
+              <td class="font-mono text-xs">{{ h.task_id }}</td>
+              <td>{{ h.game_id }} / {{ h.account_tag }}</td>
+              <td>{{ h.kind }}</td>
+              <td>
                 <StatusBadge :tone="statusTone(h.status)" :label="h.status" />
               </td>
-              <td class="py-2.5 pr-3 font-mono text-muted">{{ h.finished_at || '-' }}</td>
-              <td class="py-2.5 max-w-xs truncate text-muted">{{ h.error || '完成' }}</td>
+              <td class="font-mono text-xs md-muted tabular-nums">{{ h.finished_at || '-' }}</td>
+              <td class="max-w-xs truncate text-xs md-muted">{{ h.error || '完成' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- Enqueue Modal -->
-    <div
-      v-if="showEnqueueModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-      @click.self="showEnqueueModal = false"
+    <!-- Enqueue Dialog -->
+    <MdDialog
+      :open="showEnqueueModal"
+      title="手动提交任务"
+      icon="playlist_add"
+      max-width-class="max-w-md"
+      @close="showEnqueueModal = false"
     >
-      <div class="surface-card w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold">提交任务到全局队列</h3>
-          <button type="button" class="rounded-lg p-1 text-muted hover:bg-white/10" @click="showEnqueueModal = false">
-            <X class="h-4 w-4" />
-          </button>
+      <div>
+        <label class="md-field-label">目标游戏</label>
+        <MdSelect v-model="enqueueForm.game_id" :options="gameSelectOptions" />
+      </div>
+
+      <div>
+        <label class="md-field-label">任务类型</label>
+        <MdSegmentedGroup
+          :model-value="enqueueForm.kind"
+          :options="kindOptions"
+          size="sm"
+          full-width
+          @update:model-value="(val) => (enqueueForm.kind = val as 'run_tasks' | 'single_task' | 'login_session')"
+        />
+      </div>
+
+      <div>
+        <label class="md-field-label">账号标签</label>
+        <input v-model="enqueueForm.account_tag" class="md-input font-mono text-xs" />
+      </div>
+
+      <div v-if="enqueueForm.kind !== 'login_session'">
+        <label class="md-field-label">任务列表（逗号分隔）</label>
+        <input
+          v-model="enqueueForm.tasks_text"
+          :placeholder="DEFAULT_TASK_BY_GAME[enqueueForm.game_id] || 'main'"
+          class="md-input font-mono text-xs"
+        />
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="md-field-label">优先级</label>
+          <input v-model.number="enqueueForm.priority" type="number" class="md-input font-mono tabular-nums" />
         </div>
-        <div class="space-y-3">
-          <div>
-            <label class="mb-1 block text-xs text-muted">目标游戏</label>
-            <select v-model="enqueueForm.game_id" class="input-field">
-              <option v-for="g in installedGames" :key="g.spec.id" :value="g.spec.id">
-                {{ g.spec.name }} ({{ g.spec.id }})
-              </option>
-              <option v-if="installedGames.length === 0" value="okww">okww（请先安装）</option>
-            </select>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="mb-1 block text-xs text-muted">任务类型</label>
-              <select v-model="enqueueForm.kind" class="input-field">
-                <option value="run_tasks">多任务 / 每日</option>
-                <option value="single_task">单任务</option>
-                <option value="login_session">独占登录会话</option>
-              </select>
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-muted">账号标签 (account_tag)</label>
-              <input v-model="enqueueForm.account_tag" class="input-field" />
-            </div>
-          </div>
-          <div v-if="enqueueForm.kind !== 'login_session'">
-            <label class="mb-1 block text-xs text-muted">任务列表（逗号分隔）</label>
-            <input v-model="enqueueForm.tasks_text" :placeholder="DEFAULT_TASK_BY_GAME[enqueueForm.game_id] || 'main'" class="input-field" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="mb-1 block text-xs text-muted">优先级（越大越靠前）</label>
-              <input v-model.number="enqueueForm.priority" type="number" class="input-field" />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-muted">超时 / TTL（秒）</label>
-              <input v-model.number="enqueueForm.timeout_sec" type="number" class="input-field" />
-            </div>
-          </div>
-        </div>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="elevated-card rounded-lg px-3.5 py-2 text-xs" @click="showEnqueueModal = false">
-            取消
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-            @click="submitEnqueue"
-          >
-            提交入队
-          </button>
+        <div>
+          <label class="md-field-label">超时（秒）</label>
+          <input v-model.number="enqueueForm.timeout_sec" type="number" class="md-input font-mono tabular-nums" />
         </div>
       </div>
-    </div>
+
+      <template #actions>
+        <MdButton variant="text" @click="showEnqueueModal = false">取消</MdButton>
+        <MdButton variant="filled" icon="send" @click="submitEnqueue">提交</MdButton>
+      </template>
+    </MdDialog>
   </div>
 </template>
