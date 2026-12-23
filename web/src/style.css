@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "MiSans VF", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "MiSans VF", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
 :root {
   /* Default Dark Neutral Monochrome fallback before JS hydrates */
   --md-sys-color-primary: #e2e2e2;
@@ -47,16 +52,29 @@
   --md-sys-color-on-info-container: #a2cef5;
   --md-sys-color-info-solid: #68ace0;
 
-  /* Dedicated Soft Charcoal Terminal tokens (fixed across light & dark) */
-  --md-sys-color-terminal-bg: #16181c;
-  --md-sys-color-terminal-border: rgba(255, 255, 255, 0.08);
-  --md-sys-color-terminal-text: #e2e5ea;
-  --md-sys-color-terminal-muted: #8b929e;
-  --md-sys-color-terminal-row-hover: rgba(255, 255, 255, 0.04);
-  --md-sys-color-terminal-info: #8abef0;
-  --md-sys-color-terminal-warn: #f0c674;
-  --md-sys-color-terminal-error: #f29b9b;
-  --md-sys-color-terminal-debug: #9aa1ad;
+  --md-sys-color-acrylic-base: #1d2025;
+  --md-sys-color-acrylic-hover: #24282f;
+  --md-sys-acrylic-card-alpha: 60%;
+  --md-sys-acrylic-card-hover-alpha: 72%;
+  --md-sys-acrylic-rail-alpha: 60%;
+  --md-sys-acrylic-shadow: 0 10px 32px -12px rgba(0, 0, 0, 0.36);
+  --md-sys-well-bg: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 44%, transparent);
+  --md-sys-tonal-panel-bg: color-mix(in srgb, var(--md-sys-color-acrylic-hover) 52%, transparent);
+  --md-sys-control-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 7%, transparent);
+  --md-sys-control-hover-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 11%, transparent);
+  --md-sys-control-focus-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 9%, transparent);
+  --md-sys-control-selected-pill: color-mix(in srgb, var(--md-sys-color-surface-bright) 78%, transparent);
+  --md-sys-control-selected-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.34);
+
+  /* Translucent dark-grey veil for terminal / console output (borderless M3E) */
+  --md-sys-color-terminal-bg: rgba(30, 33, 39, 0.56);
+  --md-sys-color-terminal-text: #e6e9ef;
+  --md-sys-color-terminal-muted: #a1a8b5;
+  --md-sys-color-terminal-row-hover: rgba(255, 255, 255, 0.06);
+  --md-sys-color-terminal-info: #94c5f4;
+  --md-sys-color-terminal-warn: #f2cb7c;
+  --md-sys-color-terminal-error: #f5a0a0;
+  --md-sys-color-terminal-debug: #a8b0bd;
 
   /* MD3 Expressive Motion Physics (Balanced Spring) */
   --md-sys-motion-spring-fast-spatial: cubic-bezier(0.2, 0, 0, 1);
@@ -70,6 +88,13 @@
     0, 0.258 7%, 0.635 16%, 0.896 27%, 1.015 39%, 1.024 51%, 1.007 67%, 1
   );
   --md-sys-motion-spring-default-spatial-duration: 460ms;
+
+  /* Expressive Spatial Spring (ζ ≈ 0.60, ~9.5% tactile overshoot & gentle bounce-back) */
+  --md-sys-motion-spring-expressive-spatial: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --md-sys-motion-spring-expressive-spatial: linear(
+    0, 0.215 6%, 0.562 13%, 0.875 21%, 1.058 30%, 1.095 38%, 1.062 48%, 1.014 58%, 0.992 68%, 0.999 80%, 1
+  );
+  --md-sys-motion-spring-expressive-spatial-duration: 520ms;
 
   --md-sys-motion-spring-fast-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
   --md-sys-motion-spring-fast-effects-duration: 160ms;
@@ -86,10 +111,11 @@
   --md-sys-shape-corner-2xl: 28px;
   --md-sys-shape-corner-full: 9999px;
 
-  /* Offline Typography Stacks */
-  --md-sys-typescale-brand-font: "Roboto Flex Variable", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-  --md-sys-typescale-plain-font: "Roboto Flex Variable", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-  --md-sys-typescale-mono-font: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Offline Typography Stacks (100% unified MiSans VF across UI; JetBrains Mono + MiSans VF for logs) */
+  --md-sys-typescale-brand-font: "MiSans VF", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --md-sys-typescale-plain-font: "MiSans VF", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --md-sys-typescale-mono-font: "MiSans VF", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --md-sys-typescale-terminal-font: "JetBrains Mono Variable", "MiSans VF", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,6 +127,21 @@
   }
 }
 
+html.light {
+  --md-sys-color-terminal-bg: rgba(36, 40, 48, 0.68);
+  --md-sys-acrylic-card-alpha: 58%;
+  --md-sys-acrylic-card-hover-alpha: 72%;
+  --md-sys-acrylic-rail-alpha: 62%;
+  --md-sys-acrylic-shadow: 0 8px 28px -10px rgba(15, 23, 42, 0.10);
+  --md-sys-well-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 4.5%, transparent);
+  --md-sys-tonal-panel-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 3.8%, transparent);
+  --md-sys-control-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 5.5%, transparent);
+  --md-sys-control-hover-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 9%, transparent);
+  --md-sys-control-focus-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 7.5%, transparent);
+  --md-sys-control-selected-pill: color-mix(in srgb, #ffffff 82%, transparent);
+  --md-sys-control-selected-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.12);
+}
+
 html, body {
   background-color: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
@@ -110,6 +151,10 @@ html, body {
     color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects);
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 ::selection {
   background-color: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
@@ -117,6 +162,7 @@ html, body {
 
 .font-mono {
   font-family: var(--md-sys-typescale-mono-font);
+  font-variant-numeric: tabular-nums;
 }
 
 .tabular-nums {
@@ -206,9 +252,30 @@ html, body {
   color: var(--md-sys-color-on-surface-variant);
 }
 
-/* MD3 5-tier Tonal Surfaces */
+/* MD3 5-tier Tonal Acrylic Surfaces (borderless tinted Gaussian blur) */
+.md-acrylic-rail {
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) var(--md-sys-acrylic-rail-alpha), transparent);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+}
+
+.md-acrylic-bar {
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) 72%, transparent);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+}
+
+.md-acrylic-header {
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) 48%, transparent);
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+}
+
 .md-card {
-  background-color: var(--md-sys-color-surface-container-low);
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) var(--md-sys-acrylic-card-alpha), transparent);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--md-sys-acrylic-shadow);
   border-radius: var(--md-sys-shape-corner-xl);
   transition:
     background-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
@@ -217,32 +284,35 @@ html, body {
 }
 
 .md-card-interactive {
-  background-color: var(--md-sys-color-surface-container-low);
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) var(--md-sys-acrylic-card-alpha), transparent);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--md-sys-acrylic-shadow);
   border-radius: var(--md-sys-shape-corner-xl);
   cursor: pointer;
   transition:
     background-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
     transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial),
-    border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
+    border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial),
+    box-shadow var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects);
 }
 
 .md-card-interactive:hover {
-  background-color: var(--md-sys-color-surface-container);
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-hover) var(--md-sys-acrylic-card-hover-alpha), transparent);
   transform: translateY(-2px);
 }
 
 .md-card-interactive:active {
   transform: translateY(0) scale(0.99);
-  border-radius: var(--md-sys-shape-corner-lg);
 }
 
 .md-well {
-  background-color: var(--md-sys-color-surface-container-lowest);
+  background-color: var(--md-sys-well-bg);
   border-radius: 16px;
 }
 
 .md-tonal-panel {
-  background-color: var(--md-sys-color-surface-container);
+  background-color: var(--md-sys-tonal-panel-bg);
   border-radius: 18px;
 }
 
@@ -251,7 +321,7 @@ html, body {
   align-items: center;
   gap: 0.375rem;
   border-radius: var(--md-sys-shape-corner-full);
-  background-color: var(--md-sys-color-surface-container-high);
+  background-color: var(--md-sys-control-bg);
   color: var(--md-sys-color-on-surface-variant);
   padding: 0.25rem 0.7rem;
   font-size: 0.75rem;
@@ -270,7 +340,7 @@ html, body {
 }
 
 .md-group-item {
-  background-color: var(--md-sys-color-surface-container);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 64%, transparent);
   border-radius: var(--md-sys-shape-corner-xs);
   transition:
     background-color var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects),
@@ -288,7 +358,7 @@ html, body {
 }
 
 .md-group-item:hover {
-  background-color: var(--md-sys-color-surface-container-high);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-high) 76%, transparent);
 }
 
 /* MD3 Filled / Outlined Form Controls */
@@ -302,7 +372,7 @@ html, body {
 
 .md-input {
   width: 100%;
-  background-color: var(--md-sys-color-surface-container-highest);
+  background-color: var(--md-sys-control-bg);
   color: var(--md-sys-color-on-surface);
   border: 1.5px solid transparent;
   border-radius: var(--md-sys-shape-corner-md);
@@ -322,12 +392,12 @@ html, body {
 }
 
 .md-input:hover:not(:focus):not(:disabled) {
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, var(--md-sys-color-surface-container-highest));
+  background-color: var(--md-sys-control-hover-bg);
 }
 
 .md-input:focus {
-  border-color: var(--md-sys-color-primary);
-  background-color: var(--md-sys-color-surface-container-high);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 65%, transparent);
+  background-color: var(--md-sys-control-focus-bg);
 }
 
 .md-input:disabled {
@@ -375,11 +445,13 @@ select.md-input {
   background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, transparent);
 }
 
-/* Dedicated Soft Charcoal Terminal Canvas */
+/* Translucent Dark-Grey Veil Terminal Canvas (borderless M3E) */
 .md-terminal-surface {
   background-color: var(--md-sys-color-terminal-bg);
-  border: 1px solid var(--md-sys-color-terminal-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: var(--md-sys-color-terminal-text);
+  font-family: var(--md-sys-typescale-terminal-font);
   border-radius: 18px;
 }
 
@@ -467,6 +539,114 @@ select.md-input {
 .md-snackbar-leave-to {
   opacity: 0;
   transform: translateY(14px) scale(0.96);
+}
+
+/* Unified Rigid-Body M3E Expressive Page Transitions (overshoot & bounce-back together, zero backdrop-filter flicker) */
+.md-page-forward-enter-active .md-card,
+.md-page-forward-enter-active .md-card-interactive,
+.md-page-forward-enter-active .md-anim-item,
+.md-page-backward-enter-active .md-card,
+.md-page-backward-enter-active .md-card-interactive,
+.md-page-backward-enter-active .md-anim-item {
+  transition:
+    opacity 180ms var(--md-sys-motion-spring-fast-effects),
+    transform var(--md-sys-motion-spring-expressive-spatial-duration) var(--md-sys-motion-spring-expressive-spatial) !important;
+}
+
+.md-page-forward-leave-active .md-card,
+.md-page-forward-leave-active .md-card-interactive,
+.md-page-forward-leave-active .md-anim-item,
+.md-page-backward-leave-active .md-card,
+.md-page-backward-leave-active .md-card-interactive,
+.md-page-backward-leave-active .md-anim-item {
+  transition:
+    opacity 120ms var(--md-sys-motion-spring-fast-effects),
+    transform 130ms var(--md-sys-motion-spring-fast-effects) !important;
+}
+
+.md-page-forward-enter-from .md-card,
+.md-page-forward-enter-from .md-card-interactive,
+.md-page-forward-enter-from .md-anim-item {
+  opacity: 0;
+  transform: translateY(36px);
+}
+
+.md-page-forward-leave-to .md-card,
+.md-page-forward-leave-to .md-card-interactive,
+.md-page-forward-leave-to .md-anim-item {
+  opacity: 0;
+  transform: translateY(-18px);
+}
+
+.md-page-backward-enter-from .md-card,
+.md-page-backward-enter-from .md-card-interactive,
+.md-page-backward-enter-from .md-anim-item {
+  opacity: 0;
+  transform: translateY(-36px);
+}
+
+.md-page-backward-leave-to .md-card,
+.md-page-backward-leave-to .md-card-interactive,
+.md-page-backward-leave-to .md-anim-item {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+/* Soft-feathered horizontal slide viewport (eliminates hard vertical clipping edges on rounded inputs) */
+.md-slide-viewport {
+  overflow: hidden;
+  margin-inline: -1.5rem;
+  padding-inline: 1.5rem;
+  padding-block: 2px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+}
+
+/* Horizontal Drawer Slide Transitions (for horizontal segmented tabs inside dialogs/panels) */
+.md-slide-left-enter-active,
+.md-slide-right-enter-active {
+  transition:
+    opacity 200ms var(--md-sys-motion-spring-default-effects),
+    transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-slide-left-leave-active,
+.md-slide-right-leave-active {
+  transition:
+    opacity 130ms var(--md-sys-motion-spring-fast-effects),
+    transform 140ms var(--md-sys-motion-spring-fast-effects);
+}
+
+.md-slide-left-enter-from {
+  opacity: 0;
+  transform: translateX(28px);
+}
+
+.md-slide-left-leave-to {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+.md-slide-right-enter-from {
+  opacity: 0;
+  transform: translateX(-28px);
+}
+
+.md-slide-right-leave-to {
+  opacity: 0;
+  transform: translateX(24px);
 }
 
 /* Custom Slim Scrollbar */

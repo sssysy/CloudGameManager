@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-6">
     <!-- Top Section Header + Global Stop -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="md-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
       <h2 class="md-title-md">运行通道状态</h2>
       <MdButton
         v-if="anyBrowserRunning"

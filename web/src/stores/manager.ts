@@ -8,6 +8,12 @@ import {
   type ThemeMode,
   type ThemePresetId,
 } from '../theme/md3Theme'
+import {
+  clearWallpaperBlob,
+  loadWallpaperBlob,
+  saveWallpaperBlob,
+} from '../theme/wallpaperStore'
+import { extractSeedColorFromBlob } from '../theme/wallpaperColor'
 import type {
   BrowserProfile,
   BrowserStatus,
@@ -52,6 +58,21 @@ function loadStoredNavExpanded(): boolean {
   return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
 }
 
+function loadStoredNumber(key: string, fallback: number, min: number, max: number): number {
+  const raw = localStorage.getItem(key)
+  if (raw === null) return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return fallback
+  return Math.max(min, Math.min(max, n))
+}
+
+function loadStoredBool(key: string, fallback: boolean): boolean {
+  const raw = localStorage.getItem(key)
+  if (raw === '0') return false
+  if (raw === '1') return true
+  return fallback
+}
+
 let toastSeq = 1
 
 export const store = reactive({
@@ -59,6 +80,12 @@ export const store = reactive({
   theme: loadStoredThemeMode(),
   themePreset: loadStoredThemePreset(),
   themeSeed: loadStoredThemeSeed(),
+  wallpaperUrl: '',
+  wallpaperName: localStorage.getItem('cgm_bg_name') || '',
+  wallpaperSeed: localStorage.getItem('cgm_bg_seed') || '',
+  wallpaperAutoColor: loadStoredBool('cgm_bg_auto_color', true),
+  wallpaperBlur: loadStoredNumber('cgm_bg_blur', 8, 0, 32),
+  wallpaperOpacity: loadStoredNumber('cgm_bg_opacity', 65, 0, 100),
   navExpanded: loadStoredNavExpanded(),
   authModalOpen: false,
   authenticated: true,
@@ -84,7 +111,11 @@ export const store = reactive({
 })
 
 export function syncActiveTheme() {
-  applyMd3Theme(store.theme, store.themePreset, store.themeSeed)
+  const dynamicSeed =
+    store.wallpaperUrl && store.wallpaperAutoColor && store.wallpaperSeed
+      ? store.wallpaperSeed
+      : null
+  applyMd3Theme(store.theme, store.themePreset, store.themeSeed, dynamicSeed)
 }
 
 export function applyTheme(theme: ThemeMode) {
@@ -96,6 +127,11 @@ export function applyTheme(theme: ThemeMode) {
 export function applyThemePreset(preset: ThemePresetId) {
   store.themePreset = preset
   localStorage.setItem('cgm_theme_preset', preset)
+  // Manually selecting a preset pauses wallpaper auto-color so user's choice takes effect immediately
+  if (store.wallpaperAutoColor && store.wallpaperUrl) {
+    store.wallpaperAutoColor = false
+    localStorage.setItem('cgm_bg_auto_color', '0')
+  }
   syncActiveTheme()
 }
 
@@ -105,13 +141,92 @@ export function applyCustomThemeSeed(seedHex: string) {
   store.themePreset = 'custom'
   localStorage.setItem('cgm_theme_seed', normalized)
   localStorage.setItem('cgm_theme_preset', 'custom')
+  if (store.wallpaperAutoColor && store.wallpaperUrl) {
+    store.wallpaperAutoColor = false
+    localStorage.setItem('cgm_bg_auto_color', '0')
+  }
   syncActiveTheme()
 }
 
 export function resetThemeToDefault() {
   store.themePreset = DEFAULT_THEME_PRESET
   localStorage.setItem('cgm_theme_preset', DEFAULT_THEME_PRESET)
+  if (store.wallpaperAutoColor && store.wallpaperUrl) {
+    store.wallpaperAutoColor = false
+    localStorage.setItem('cgm_bg_auto_color', '0')
+  }
   syncActiveTheme()
+}
+
+export function setWallpaperAutoColor(enabled: boolean) {
+  store.wallpaperAutoColor = enabled
+  localStorage.setItem('cgm_bg_auto_color', enabled ? '1' : '0')
+  syncActiveTheme()
+}
+
+export async function initWallpaper() {
+  const blob = await loadWallpaperBlob()
+  if (blob) {
+    if (store.wallpaperUrl) URL.revokeObjectURL(store.wallpaperUrl)
+    store.wallpaperUrl = URL.createObjectURL(blob)
+    if (!store.wallpaperSeed) {
+      const seed = await extractSeedColorFromBlob(blob)
+      store.wallpaperSeed = seed
+      localStorage.setItem('cgm_bg_seed', seed)
+    }
+    syncActiveTheme()
+  }
+}
+
+export async function setWallpaperFile(file: File) {
+  if (!file.type.startsWith('image/')) {
+    notify('请选择图片文件', 'error')
+    return
+  }
+  try {
+    await saveWallpaperBlob(file)
+    if (store.wallpaperUrl) URL.revokeObjectURL(store.wallpaperUrl)
+    store.wallpaperUrl = URL.createObjectURL(file)
+    store.wallpaperName = file.name
+    localStorage.setItem('cgm_bg_name', file.name)
+
+    const extracted = await extractSeedColorFromBlob(file)
+    store.wallpaperSeed = extracted
+    localStorage.setItem('cgm_bg_seed', extracted)
+    store.wallpaperAutoColor = true
+    localStorage.setItem('cgm_bg_auto_color', '1')
+    syncActiveTheme()
+
+    notify('背景已应用并自动匹配主题色', 'success')
+  } catch {
+    notify('保存背景图片失败', 'error')
+  }
+}
+
+export async function clearWallpaper() {
+  await clearWallpaperBlob()
+  if (store.wallpaperUrl) {
+    URL.revokeObjectURL(store.wallpaperUrl)
+    store.wallpaperUrl = ''
+  }
+  store.wallpaperName = ''
+  store.wallpaperSeed = ''
+  localStorage.removeItem('cgm_bg_name')
+  localStorage.removeItem('cgm_bg_seed')
+  syncActiveTheme()
+  notify('已清除自定义背景', 'info')
+}
+
+export function setWallpaperBlur(blur: number) {
+  const clamped = Math.max(0, Math.min(32, Math.round(blur)))
+  store.wallpaperBlur = clamped
+  localStorage.setItem('cgm_bg_blur', String(clamped))
+}
+
+export function setWallpaperOpacity(opacity: number) {
+  const clamped = Math.max(0, Math.min(100, Math.round(opacity)))
+  store.wallpaperOpacity = clamped
+  localStorage.setItem('cgm_bg_opacity', String(clamped))
 }
 
 export function toggleNavExpanded() {

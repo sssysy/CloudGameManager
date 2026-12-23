@@ -261,26 +261,6 @@ function openNativeConsole(url: string) {
       </div>
     </div>
 
-    <!-- Self-update available banner -->
-    <div
-      v-if="store.updateStatus?.update_available"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-5 py-3.5 text-xs"
-      style="
-        background-color: var(--md-sys-color-warn-container);
-        color: var(--md-sys-color-on-warn-container);
-      "
-    >
-      <div class="flex items-center gap-2.5 min-w-0">
-        <MdIcon name="upgrade" :size="20" filled />
-        <span>
-          发现新版本 <span class="font-mono font-semibold">{{ store.updateStatus.remote_sha.slice(0, 7) }}</span>
-        </span>
-      </div>
-      <MdButton variant="filled" size="sm" icon="arrow_forward" @click="store.activeTab = 'settings'">
-        前往更新
-      </MdButton>
-    </div>
-
     <!-- Toolchain Detection Chips -->
     <div class="md-card px-5 py-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -316,16 +296,16 @@ function openNativeConsole(url: string) {
       </div>
     </div>
 
-    <!-- Installed Games Section -->
-    <div class="space-y-4">
-      <div class="flex items-center justify-between gap-2">
+    <!-- Installed Games Section (unified acrylic container, zero naked floating header/buttons) -->
+    <div class="md-card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="md-title-md">已安装的云游戏服务</h2>
-        <MdButton variant="text" size="sm" icon="storefront" @click="store.activeTab = 'catalog'">
+        <MdButton variant="tonal" size="sm" icon="storefront" @click="store.activeTab = 'catalog'">
           游戏商店
         </MdButton>
       </div>
 
-      <div v-if="installedGames.length === 0" class="md-card p-10 text-center">
+      <div v-if="installedGames.length === 0" class="py-8 text-center">
         <div
           class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
           style="
@@ -347,7 +327,7 @@ function openNativeConsole(url: string) {
         <div
           v-for="item in installedGames"
           :key="item.spec.id"
-          class="md-card flex flex-col justify-between gap-4 p-5"
+          class="md-tonal-panel flex flex-col justify-between gap-4 p-5"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">

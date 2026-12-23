@@ -127,13 +127,16 @@ function close() {
       <div
         v-if="job"
         class="fixed inset-0 z-50 flex justify-end"
-        style="background-color: color-mix(in srgb, var(--md-sys-color-scrim) 55%, transparent); backdrop-filter: blur(4px)"
+        style="background-color: color-mix(in srgb, var(--md-sys-color-scrim) 34%, transparent); backdrop-filter: blur(6px)"
         @click.self="close"
       >
         <aside
           class="md-drawer-panel flex h-full w-full max-w-2xl flex-col gap-4 p-6 shadow-2xl"
           style="
-            background-color: var(--md-sys-color-surface-container-low);
+            background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) 66%, transparent);
+            backdrop-filter: blur(32px) saturate(190%);
+            -webkit-backdrop-filter: blur(32px) saturate(190%);
+            box-shadow: var(--md-sys-acrylic-shadow);
             border-top-left-radius: var(--md-sys-shape-corner-2xl);
             border-bottom-left-radius: var(--md-sys-shape-corner-2xl);
           "

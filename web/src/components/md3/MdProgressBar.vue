@@ -58,7 +58,7 @@ const activeColor = computed(() => {
         class="relative flex-1 rounded-full overflow-hidden"
         :style="{
           height: `${Math.min(height, 6)}px`,
-          backgroundColor: 'var(--md-sys-color-surface-container-highest)',
+          backgroundColor: 'var(--md-sys-control-bg)',
         }"
       >
         <span
@@ -74,7 +74,7 @@ const activeColor = computed(() => {
         class="relative w-full overflow-hidden rounded-full"
         :style="{
           height: `${height}px`,
-          backgroundColor: 'var(--md-sys-color-surface-container-highest)',
+          backgroundColor: 'var(--md-sys-control-bg)',
         }"
       >
         <div

@@ -95,12 +95,7 @@ const variantClass = computed(() => `md-btn--${props.variant}`)
 }
 
 .md-btn:active:not(:disabled) {
-  border-radius: 12px;
   transform: scale(0.97);
-}
-
-.md-btn--sm:active:not(:disabled) {
-  border-radius: 10px;
 }
 
 .md-btn--filled {
@@ -130,8 +125,8 @@ const variantClass = computed(() => `md-btn--${props.variant}`)
 }
 
 .md-btn--success {
-  background-color: var(--md-sys-color-ok-solid);
-  color: var(--md-sys-color-on-ok-solid);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
   font-weight: 600;
 }
 

@@ -58,6 +58,14 @@ const installModalGame = ref<GameView | null>(null)
 const configModalGame = ref<GameView | null>(null)
 const uninstallTarget = ref<GameView | null>(null)
 const keepDataOnUninstall = ref(true)
+const installTabSlide = ref<'md-slide-left' | 'md-slide-right'>('md-slide-left')
+
+function switchInstallMode(val: string) {
+  const next = val as 'git' | 'local'
+  if (next === installForm.install_mode) return
+  installTabSlide.value = next === 'local' ? 'md-slide-left' : 'md-slide-right'
+  installForm.install_mode = next
+}
 
 const installForm = reactive({
   install_mode: 'git' as 'git' | 'local',
@@ -374,26 +382,32 @@ function openNativeConsole(url: string) {
         :model-value="installForm.install_mode"
         :options="installModeOptions"
         full-width
-        @update:model-value="(val) => (installForm.install_mode = val as 'git' | 'local')"
+        @update:model-value="switchInstallMode"
       />
 
-      <div v-if="installForm.install_mode === 'git'" class="space-y-3">
-        <div>
-          <label class="md-field-label">Git 仓库地址</label>
-          <input v-model="installForm.repo_url" class="md-input font-mono text-xs" />
-        </div>
-        <div>
-          <label class="md-field-label">分支</label>
-          <input v-model="installForm.branch" class="md-input font-mono text-xs" />
-        </div>
-      </div>
-      <div v-else>
-        <label class="md-field-label">本地源码路径</label>
-        <input
-          v-model="installForm.local_source_path"
-          placeholder="/path/to/repo"
-          class="md-input font-mono text-xs"
-        />
+      <div class="md-slide-viewport">
+        <Transition :name="installTabSlide" mode="out-in">
+          <div v-if="installForm.install_mode === 'git'" key="git" class="space-y-3">
+            <div>
+              <label class="md-field-label">Git 仓库地址</label>
+              <input v-model="installForm.repo_url" class="md-input font-mono text-xs" />
+            </div>
+            <div>
+              <label class="md-field-label">分支</label>
+              <input v-model="installForm.branch" class="md-input font-mono text-xs" />
+            </div>
+          </div>
+          <div v-else key="local" class="space-y-3">
+            <div>
+              <label class="md-field-label">本地源码路径</label>
+              <input
+                v-model="installForm.local_source_path"
+                placeholder="/path/to/repo"
+                class="md-input font-mono text-xs"
+              />
+            </div>
+          </div>
+        </Transition>
       </div>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

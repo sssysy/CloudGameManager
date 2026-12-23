@@ -46,14 +46,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
       <div
         v-if="open"
         class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        style="background-color: color-mix(in srgb, var(--md-sys-color-scrim) 58%, transparent); backdrop-filter: blur(4px)"
+        style="background-color: color-mix(in srgb, var(--md-sys-color-scrim) 34%, transparent); backdrop-filter: blur(6px)"
         @click.self="handleBackdropClick"
       >
         <div
           class="md-dialog-panel w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
           :class="maxWidthClass"
           style="
-            background-color: var(--md-sys-color-surface-container-high);
+            background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) 64%, transparent);
+            backdrop-filter: blur(32px) saturate(190%);
+            -webkit-backdrop-filter: blur(32px) saturate(190%);
+            box-shadow: var(--md-sys-acrylic-shadow);
             border-radius: var(--md-sys-shape-corner-2xl);
           "
         >

@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import '@fontsource-variable/roboto-flex'
+import 'misans/lib/Normal/MiSansVF.min.css'
 import '@fontsource-variable/jetbrains-mono'
 import 'material-symbols/rounded.css'
 import './style.css'

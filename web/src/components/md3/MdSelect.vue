@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .md-select-trigger {
-  background-color: var(--md-sys-color-surface-container-highest);
+  background-color: var(--md-sys-control-bg);
   color: var(--md-sys-color-on-surface);
   border-radius: var(--md-sys-shape-corner-md);
   box-shadow: inset 0 0 0 1.5px transparent;
@@ -216,14 +216,18 @@ onBeforeUnmount(() => {
     border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
 }
 
+.md-select-trigger:hover:not(.is-open):not(:disabled) {
+  background-color: var(--md-sys-control-hover-bg);
+}
+
 .md-select-trigger.is-pill {
   border-radius: var(--md-sys-shape-corner-full);
 }
 
 .md-select-trigger.is-open,
 .md-select-trigger:focus-visible {
-  background-color: var(--md-sys-color-surface-container-high);
-  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
+  background-color: var(--md-sys-control-focus-bg);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--md-sys-color-primary) 65%, transparent);
   outline: none;
 }
 
@@ -232,8 +236,10 @@ onBeforeUnmount(() => {
 }
 
 .md-select-menu {
-  background-color: var(--md-sys-color-surface-container-high);
-  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+  background-color: color-mix(in srgb, var(--md-sys-color-acrylic-base) 68%, transparent);
+  backdrop-filter: blur(30px) saturate(190%);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  box-shadow: var(--md-sys-acrylic-shadow);
   border-radius: 18px;
 }
 
@@ -246,8 +252,8 @@ onBeforeUnmount(() => {
 }
 
 .md-select-option.is-selected {
-  background-color: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  color: var(--md-sys-color-on-surface);
 }
 
 .md-select-pop-enter-active,

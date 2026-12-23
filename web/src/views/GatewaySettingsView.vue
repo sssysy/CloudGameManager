@@ -5,11 +5,16 @@ import {
   applyCustomThemeSeed,
   applyTheme,
   applyThemePreset,
+  clearWallpaper,
   notify,
   openJobDrawer,
   refreshSettings,
   refreshUpdateStatus,
   resetThemeToDefault,
+  setWallpaperAutoColor,
+  setWallpaperBlur,
+  setWallpaperFile,
+  setWallpaperOpacity,
   store,
   verifyAndSaveToken,
 } from '../stores/manager'
@@ -24,6 +29,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import MdIcon from '../components/md3/MdIcon.vue'
 import MdButton from '../components/md3/MdButton.vue'
 import MdSwitch from '../components/md3/MdSwitch.vue'
+import MdSlider from '../components/md3/MdSlider.vue'
 import MdSegmentedGroup from '../components/md3/MdSegmentedGroup.vue'
 
 const saving = ref(false)
@@ -39,6 +45,20 @@ const probePath = ref('/api/health')
 const probeResult = ref('')
 const probing = ref(false)
 const customHexInput = ref(store.themeSeed)
+const wallpaperInputRef = ref<HTMLInputElement | null>(null)
+
+function triggerWallpaperUpload() {
+  wallpaperInputRef.value?.click()
+}
+
+async function onWallpaperFileSelected(evt: Event) {
+  const input = evt.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) {
+    await setWallpaperFile(file)
+  }
+  input.value = ''
+}
 
 watch(
   () => store.themeSeed,
@@ -57,6 +77,10 @@ const presetSwatches = computed(() =>
     ...preset,
     preview: getPresetPreviewColors(store.theme, preset.id),
   })),
+)
+
+const isWallpaperTintActive = computed(
+  () => Boolean(store.wallpaperUrl && store.wallpaperAutoColor && store.wallpaperSeed),
 )
 
 const customPreview = computed(() =>
@@ -279,7 +303,7 @@ onMounted(async () => {
           :key="preset.id"
           type="button"
           class="md-theme-tile md-state-layer flex items-center gap-3 p-3.5 text-left cursor-pointer"
-          :class="store.themePreset === preset.id ? 'is-selected' : ''"
+          :class="!isWallpaperTintActive && store.themePreset === preset.id ? 'is-selected' : ''"
           @click="applyThemePreset(preset.id)"
         >
           <span
@@ -295,7 +319,7 @@ onMounted(async () => {
           <div class="min-w-0 flex-1 flex items-center justify-between gap-1">
             <span class="text-xs font-semibold truncate">{{ preset.name }}</span>
             <MdIcon
-              v-if="store.themePreset === preset.id"
+              v-if="!isWallpaperTintActive && store.themePreset === preset.id"
               name="check_circle"
               :size="16"
               filled
@@ -328,7 +352,7 @@ onMounted(async () => {
           <div class="flex items-center gap-2 text-xs font-semibold">
             <span>自定义主题色</span>
             <StatusBadge
-              v-if="store.themePreset === 'custom'"
+              v-if="!isWallpaperTintActive && store.themePreset === 'custom'"
               tone="info"
               icon="colorize"
               label="生效中"
@@ -357,6 +381,99 @@ onMounted(async () => {
           >
             恢复默认灰
           </MdButton>
+        </div>
+      </div>
+
+      <!-- Custom Wallpaper + Blur & Opacity Sliders -->
+      <div class="md-tonal-panel p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl"
+              style="background-color: var(--md-sys-color-surface-container-highest)"
+            >
+              <img
+                v-if="store.wallpaperUrl"
+                :src="store.wallpaperUrl"
+                alt="当前背景预览"
+                class="h-full w-full object-cover"
+              />
+              <MdIcon v-else name="wallpaper" :size="20" class="md-muted" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold">自定义背景</div>
+              <div class="mt-0.5 truncate text-[11px] md-muted">
+                {{ store.wallpaperUrl ? (store.wallpaperName || '已应用自定义图片') : '未设置背景图片' }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              ref="wallpaperInputRef"
+              type="file"
+              accept="image/*"
+              class="hidden"
+              @change="onWallpaperFileSelected"
+            />
+            <MdButton variant="tonal" size="sm" icon="upload" @click="triggerWallpaperUpload">
+              上传背景
+            </MdButton>
+            <MdButton
+              v-if="store.wallpaperUrl"
+              variant="text"
+              size="sm"
+              icon="delete"
+              class="!text-[var(--md-sys-color-error)]"
+              @click="clearWallpaper"
+            >
+              清除
+            </MdButton>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <MdSlider
+            :model-value="store.wallpaperBlur"
+            :min="0"
+            :max="32"
+            :step="1"
+            label="背景模糊度"
+            unit=" px"
+            :disabled="!store.wallpaperUrl"
+            @update:model-value="setWallpaperBlur"
+          />
+          <MdSlider
+            :model-value="store.wallpaperOpacity"
+            :min="0"
+            :max="100"
+            :step="1"
+            label="背景不透明度"
+            unit="%"
+            :disabled="!store.wallpaperUrl"
+            @update:model-value="setWallpaperOpacity"
+          />
+        </div>
+
+        <div
+          v-if="store.wallpaperUrl"
+          class="md-well flex items-center justify-between gap-3 px-4 py-3"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span
+              v-if="store.wallpaperSeed"
+              class="h-4 w-4 shrink-0 rounded-full"
+              :style="{ backgroundColor: store.wallpaperSeed }"
+            />
+            <span class="text-xs font-medium">跟随背景自动取色</span>
+            <span v-if="store.wallpaperSeed" class="font-mono text-[11px] md-muted">
+              {{ store.wallpaperSeed }}
+            </span>
+          </div>
+          <MdSwitch
+            :model-value="store.wallpaperAutoColor"
+            @update:model-value="setWallpaperAutoColor"
+          />
         </div>
       </div>
     </div>
@@ -743,24 +860,22 @@ onMounted(async () => {
 <style scoped>
 .md-theme-tile {
   border-radius: 18px;
-  background-color: var(--md-sys-color-surface-container);
-  border: 1.5px solid transparent;
+  background-color: var(--md-sys-control-bg);
   transition:
     border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial),
     background-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
-    border-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
+    box-shadow var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
     transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
 }
 
 .md-theme-tile.is-selected {
-  background-color: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
-  border-color: var(--md-sys-color-primary);
-  border-radius: 24px;
+  background-color: var(--md-sys-control-selected-pill);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-control-selected-shadow);
+  border-radius: 22px;
 }
 
 .md-theme-tile:active {
   transform: scale(0.98);
-  border-radius: 14px;
 }
 </style>

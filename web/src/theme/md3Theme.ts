@@ -1,9 +1,10 @@
 import {
+  Blend,
   Hct,
   MaterialDynamicColors,
-  SchemeMonochrome,
   SchemeNeutral,
   SchemeTonalSpot,
+  TonalPalette,
   argbFromHex,
   hexFromArgb,
   type DynamicScheme,
@@ -17,37 +18,32 @@ export interface ThemePresetMeta {
   name: string
   subtitle: string
   seed: string
-  variant: 'monochrome' | 'neutral'
 }
 
 export const THEME_PRESETS: ThemePresetMeta[] = [
   {
     id: 'neutral',
-    name: '高级中性灰',
-    subtitle: '默认 · 纯净黑白灰层次',
-    seed: '#757575',
-    variant: 'monochrome',
+    name: '石墨雾灰',
+    subtitle: '默认 · 温润低饱和中性灰',
+    seed: '#68707A',
   },
   {
     id: 'slate',
     name: '雾蓝灰',
-    subtitle: '低饱和冷灰蓝控制台',
-    seed: '#5B6F84',
-    variant: 'neutral',
+    subtitle: '柔和冷灰蓝',
+    seed: '#556E88',
   },
   {
     id: 'sage',
     name: '鼠尾草灰',
-    subtitle: '温和柔和护眼绿灰',
-    seed: '#586E65',
-    variant: 'neutral',
+    subtitle: '柔和护眼绿灰',
+    seed: '#526F63',
   },
   {
     id: 'stone',
     name: '暖岩灰',
-    subtitle: 'Pixel 质感暖砂石调',
-    seed: '#7A6E65',
-    variant: 'neutral',
+    subtitle: '温和暖砂石调',
+    seed: '#7D6E62',
   },
 ]
 
@@ -71,16 +67,23 @@ export function normalizeHex(input: string, fallback = DEFAULT_CUSTOM_SEED): str
   return fallback
 }
 
-function createScheme(mode: ThemeMode, preset: ThemePresetId, customSeed: string): DynamicScheme {
+function createScheme(
+  mode: ThemeMode,
+  preset: ThemePresetId,
+  customSeed: string,
+  wallpaperSeed?: string | null,
+): DynamicScheme {
   const isDark = mode === 'dark'
-  if (preset === 'neutral') {
-    return new SchemeMonochrome(Hct.fromInt(argbFromHex('#757575')), isDark, 0, '2025')
+  if (wallpaperSeed) {
+    const hex = normalizeHex(wallpaperSeed, '#68707A')
+    return new SchemeTonalSpot(Hct.fromInt(argbFromHex(hex)), isDark, 0, '2025')
   }
   if (preset === 'custom') {
     const hex = normalizeHex(customSeed, DEFAULT_CUSTOM_SEED)
     return new SchemeTonalSpot(Hct.fromInt(argbFromHex(hex)), isDark, 0, '2025')
   }
   const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
+  // SchemeNeutral keeps surfaces organically tinted & avoids stark #000/#FFF monochrome flatness
   return new SchemeNeutral(Hct.fromInt(argbFromHex(meta.seed)), isDark, 0, '2025')
 }
 
@@ -88,14 +91,25 @@ export function buildMd3Tokens(
   mode: ThemeMode,
   preset: ThemePresetId,
   customSeed: string,
+  wallpaperSeed?: string | null,
 ): Record<string, string> {
-  const scheme = createScheme(mode, preset, customSeed)
+  const scheme = createScheme(mode, preset, customSeed, wallpaperSeed)
   const isDark = mode === 'dark'
+
+  const surfaceContainerLow = hexFromArgb(mdc.surfaceContainerLow().getArgb(scheme))
+  const surfaceContainer = hexFromArgb(mdc.surfaceContainer().getArgb(scheme))
+  const primaryContainer = hexFromArgb(mdc.primaryContainer().getArgb(scheme))
+
+  // Harmonize semantic status palettes toward the active theme / wallpaper source color (authentic MD3 Blend.harmonize)
+  const sourceArgb = scheme.sourceColorArgb
+  const okPalette = TonalPalette.fromInt(Blend.harmonize(argbFromHex('#3D8B68'), sourceArgb))
+  const warnPalette = TonalPalette.fromInt(Blend.harmonize(argbFromHex('#B88428'), sourceArgb))
+  const infoPalette = TonalPalette.fromInt(Blend.harmonize(argbFromHex('#3D78A8'), sourceArgb))
 
   const tokenMap: Record<string, string> = {
     '--md-sys-color-primary': hexFromArgb(mdc.primary().getArgb(scheme)),
     '--md-sys-color-on-primary': hexFromArgb(mdc.onPrimary().getArgb(scheme)),
-    '--md-sys-color-primary-container': hexFromArgb(mdc.primaryContainer().getArgb(scheme)),
+    '--md-sys-color-primary-container': primaryContainer,
     '--md-sys-color-on-primary-container': hexFromArgb(mdc.onPrimaryContainer().getArgb(scheme)),
     '--md-sys-color-secondary': hexFromArgb(mdc.secondary().getArgb(scheme)),
     '--md-sys-color-on-secondary': hexFromArgb(mdc.onSecondary().getArgb(scheme)),
@@ -113,8 +127,8 @@ export function buildMd3Tokens(
     '--md-sys-color-surface-dim': hexFromArgb(mdc.surfaceDim().getArgb(scheme)),
     '--md-sys-color-surface-bright': hexFromArgb(mdc.surfaceBright().getArgb(scheme)),
     '--md-sys-color-surface-container-lowest': hexFromArgb(mdc.surfaceContainerLowest().getArgb(scheme)),
-    '--md-sys-color-surface-container-low': hexFromArgb(mdc.surfaceContainerLow().getArgb(scheme)),
-    '--md-sys-color-surface-container': hexFromArgb(mdc.surfaceContainer().getArgb(scheme)),
+    '--md-sys-color-surface-container-low': surfaceContainerLow,
+    '--md-sys-color-surface-container': surfaceContainer,
     '--md-sys-color-surface-container-high': hexFromArgb(mdc.surfaceContainerHigh().getArgb(scheme)),
     '--md-sys-color-surface-container-highest': hexFromArgb(mdc.surfaceContainerHighest().getArgb(scheme)),
     '--md-sys-color-on-surface': hexFromArgb(mdc.onSurface().getArgb(scheme)),
@@ -126,19 +140,27 @@ export function buildMd3Tokens(
     '--md-sys-color-inverse-primary': hexFromArgb(mdc.inversePrimary().getArgb(scheme)),
     '--md-sys-color-scrim': hexFromArgb(mdc.scrim().getArgb(scheme)),
 
-    // Harmonized semantic status tokens (soft tonal containers for both modes)
-    '--md-sys-color-ok-container': isDark ? '#193529' : '#DFF4E8',
-    '--md-sys-color-on-ok-container': isDark ? '#9CE2BE' : '#124D33',
-    '--md-sys-color-ok-solid': isDark ? '#58BE8F' : '#1E7E53',
-    '--md-sys-color-on-ok-solid': isDark ? '#0B2418' : '#FFFFFF',
+    // Tinted acrylic base (subtle ambient hue blend so glass never looks chalky white or dead black)
+    '--md-sys-color-acrylic-base': isDark
+      ? `color-mix(in srgb, ${surfaceContainerLow} 92%, ${primaryContainer} 8%)`
+      : `color-mix(in srgb, ${surfaceContainerLow} 90%, ${primaryContainer} 10%)`,
+    '--md-sys-color-acrylic-hover': isDark
+      ? `color-mix(in srgb, ${surfaceContainer} 88%, ${primaryContainer} 12%)`
+      : `color-mix(in srgb, ${surfaceContainer} 86%, ${primaryContainer} 14%)`,
 
-    '--md-sys-color-warn-container': isDark ? '#3B2E14' : '#FBF0D9',
-    '--md-sys-color-on-warn-container': isDark ? '#F5CE82' : '#5E420A',
-    '--md-sys-color-warn-solid': isDark ? '#E3B04B' : '#A8720C',
+    // Harmonized semantic status tokens (softly shifted toward active theme / wallpaper hue)
+    '--md-sys-color-ok-container': hexFromArgb(okPalette.tone(isDark ? 24 : 91)),
+    '--md-sys-color-on-ok-container': hexFromArgb(okPalette.tone(isDark ? 88 : 22)),
+    '--md-sys-color-ok-solid': hexFromArgb(okPalette.tone(isDark ? 72 : 42)),
+    '--md-sys-color-on-ok-solid': hexFromArgb(okPalette.tone(isDark ? 14 : 99)),
 
-    '--md-sys-color-info-container': isDark ? '#1B3144' : '#E1EFFA',
-    '--md-sys-color-on-info-container': isDark ? '#A2CEF5' : '#154166',
-    '--md-sys-color-info-solid': isDark ? '#68ACE0' : '#2A6EA6',
+    '--md-sys-color-warn-container': hexFromArgb(warnPalette.tone(isDark ? 24 : 92)),
+    '--md-sys-color-on-warn-container': hexFromArgb(warnPalette.tone(isDark ? 88 : 24)),
+    '--md-sys-color-warn-solid': hexFromArgb(warnPalette.tone(isDark ? 76 : 46)),
+
+    '--md-sys-color-info-container': hexFromArgb(infoPalette.tone(isDark ? 24 : 92)),
+    '--md-sys-color-on-info-container': hexFromArgb(infoPalette.tone(isDark ? 88 : 22)),
+    '--md-sys-color-info-solid': hexFromArgb(infoPalette.tone(isDark ? 74 : 44)),
   }
 
   return tokenMap
@@ -157,15 +179,20 @@ export function getPresetPreviewColors(
   }
 }
 
-export function applyMd3Theme(mode: ThemeMode, preset: ThemePresetId, customSeed: string): void {
+export function applyMd3Theme(
+  mode: ThemeMode,
+  preset: ThemePresetId,
+  customSeed: string,
+  wallpaperSeed?: string | null,
+): void {
   const root = document.documentElement
-  const tokens = buildMd3Tokens(mode, preset, customSeed)
+  const tokens = buildMd3Tokens(mode, preset, customSeed, wallpaperSeed)
   for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(key, value)
   }
   root.classList.toggle('light', mode === 'light')
   root.classList.toggle('dark', mode === 'dark')
   root.dataset.themeMode = mode
-  root.dataset.themePreset = preset
+  root.dataset.themePreset = wallpaperSeed ? 'wallpaper' : preset
   root.style.colorScheme = mode
 }

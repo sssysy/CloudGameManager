@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { apiRequest, withTokenQuery } from '../api/client'
 import { notify, store } from '../stores/manager'
 import type { LogFileItem } from '../types'
@@ -9,6 +9,19 @@ import MdButton from '../components/md3/MdButton.vue'
 
 const selectedChannel = ref('manager')
 const logFiles = ref<LogFileItem[]>([])
+
+const channelWrapRef = ref<HTMLElement | null>(null)
+const channelBtnEls = new Map<string, HTMLElement>()
+let resizeObserver: ResizeObserver | null = null
+
+const indicator = reactive({
+  x: 0,
+  y: 0,
+  width: 0,
+  height: 0,
+  visible: false,
+  animated: false,
+})
 
 const channels = computed(() => {
   const base = [
@@ -25,6 +38,39 @@ const channels = computed(() => {
 })
 
 const streamUrl = computed(() => `/api/logs/${encodeURIComponent(selectedChannel.value)}/stream`)
+
+function setChannelBtnRef(id: string, el: unknown) {
+  if (el instanceof HTMLElement) {
+    channelBtnEls.set(id, el)
+  } else {
+    channelBtnEls.delete(id)
+  }
+}
+
+function measureIndicator() {
+  if (!channelWrapRef.value) return
+  const btn = channelBtnEls.get(selectedChannel.value)
+  if (!btn) return
+  const wrapRect = channelWrapRef.value.getBoundingClientRect()
+  const btnRect = btn.getBoundingClientRect()
+  if (btnRect.width > 0 && btnRect.height > 0) {
+    indicator.x = btnRect.left - wrapRect.left
+    indicator.y = btnRect.top - wrapRect.top
+    indicator.width = btnRect.width
+    indicator.height = btnRect.height
+    indicator.visible = true
+    if (!indicator.animated) {
+      requestAnimationFrame(() => {
+        indicator.animated = true
+      })
+    }
+  }
+}
+
+watch(
+  () => [selectedChannel.value, channels.value.length],
+  () => nextTick(measureIndicator),
+)
 
 async function loadFiles() {
   try {
@@ -45,25 +91,54 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-onMounted(loadFiles)
+onMounted(() => {
+  loadFiles()
+  nextTick(measureIndicator)
+  resizeObserver = new ResizeObserver(measureIndicator)
+  if (channelWrapRef.value) resizeObserver.observe(channelWrapRef.value)
+})
+
+onBeforeUnmount(() => {
+  if (resizeObserver) resizeObserver.disconnect()
+})
 </script>
 
 <template>
   <div class="space-y-6">
-    <!-- Channel Filter Chips + Live Terminal -->
+    <!-- Sliding Channel Switcher + Live Terminal -->
     <div class="md-card p-5 space-y-4">
-      <div class="flex flex-wrap gap-2">
+      <div
+        ref="channelWrapRef"
+        class="md-channel-track relative inline-flex max-w-full flex-wrap items-center gap-1 p-1"
+        role="tablist"
+      >
+        <div
+          v-if="indicator.visible"
+          aria-hidden="true"
+          class="md-channel-indicator pointer-events-none absolute top-0 left-0 z-0 rounded-full"
+          :class="{ 'is-animated': indicator.animated }"
+          :style="{
+            transform: `translate3d(${indicator.x}px, ${indicator.y}px, 0)`,
+            width: `${indicator.width}px`,
+            height: `${indicator.height}px`,
+          }"
+        />
+
         <button
           v-for="ch in channels"
           :key="ch.id"
+          :ref="(el) => setChannelBtnRef(ch.id, el)"
           type="button"
-          class="md-filter-chip md-state-layer inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium cursor-pointer"
+          role="tab"
+          :aria-selected="selectedChannel === ch.id"
+          class="md-channel-tab relative z-10 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer"
           :class="selectedChannel === ch.id ? 'is-selected' : ''"
           @click="selectedChannel = ch.id"
         >
           <MdIcon
-            :name="selectedChannel === ch.id ? 'check' : ch.icon"
+            :name="ch.icon"
             :size="16"
+            :filled="selectedChannel === ch.id"
             :weight="selectedChannel === ch.id ? 600 : 400"
           />
           <span>{{ ch.label }}</span>
@@ -117,25 +192,38 @@ onMounted(loadFiles)
 </template>
 
 <style scoped>
-.md-filter-chip {
-  border-radius: var(--md-sys-shape-corner-full);
-  background-color: var(--md-sys-color-surface-container-high);
+.md-channel-track {
+  border-radius: 22px;
+  background-color: var(--md-sys-control-bg);
+}
+
+.md-channel-indicator {
+  background-color: var(--md-sys-control-selected-pill);
+  box-shadow: var(--md-sys-control-selected-shadow);
+  will-change: transform, width, height;
+}
+
+.md-channel-indicator.is-animated {
+  transition:
+    transform var(--md-sys-motion-spring-expressive-spatial-duration) var(--md-sys-motion-spring-expressive-spatial),
+    width var(--md-sys-motion-spring-expressive-spatial-duration) var(--md-sys-motion-spring-expressive-spatial),
+    height var(--md-sys-motion-spring-expressive-spatial-duration) var(--md-sys-motion-spring-expressive-spatial),
+    background-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects);
+}
+
+.md-channel-tab {
   color: var(--md-sys-color-on-surface-variant);
   transition:
-    border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial),
-    background-color var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects),
-    color var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects),
+    color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
     transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
 }
 
-.md-filter-chip.is-selected {
-  border-radius: 12px;
-  background-color: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+.md-channel-tab.is-selected {
+  color: var(--md-sys-color-on-surface);
   font-weight: 600;
 }
 
-.md-filter-chip:active {
+.md-channel-tab:active {
   transform: scale(0.97);
 }
 </style>

@@ -66,8 +66,8 @@ function toggle() {
   height: 30px;
   padding: 2px;
   border-radius: var(--md-sys-shape-corner-full);
-  background-color: var(--md-sys-color-surface-container-highest);
-  border: 2px solid var(--md-sys-color-outline);
+  background-color: var(--md-sys-control-bg);
+  border: 1.5px solid color-mix(in srgb, var(--md-sys-color-outline) 55%, transparent);
   transition:
     background-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects),
     border-color var(--md-sys-motion-spring-default-effects-duration) var(--md-sys-motion-spring-default-effects);

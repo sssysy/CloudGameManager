@@ -10,6 +10,7 @@ import MdSelect from '../components/md3/MdSelect.vue'
 import MdSegmentedGroup from '../components/md3/MdSegmentedGroup.vue'
 
 const showEnqueueModal = ref(false)
+const kindSlide = ref<'md-slide-left' | 'md-slide-right'>('md-slide-left')
 let es: EventSource | null = null
 
 const installedGames = computed(() => store.catalog.filter((g) => g.installed))
@@ -29,6 +30,15 @@ const kindOptions = [
   { value: 'single_task', label: '单任务' },
   { value: 'login_session', label: '登录会话' },
 ]
+
+function switchEnqueueKind(val: string) {
+  const next = val as 'run_tasks' | 'single_task' | 'login_session'
+  if (next === enqueueForm.kind) return
+  const prevIdx = kindOptions.findIndex((o) => o.value === enqueueForm.kind)
+  const nextIdx = kindOptions.findIndex((o) => o.value === next)
+  kindSlide.value = nextIdx >= prevIdx ? 'md-slide-left' : 'md-slide-right'
+  enqueueForm.kind = next
+}
 
 const DEFAULT_TASK_BY_GAME: Record<string, string> = {
   okww: 'DailyTask',
@@ -161,7 +171,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="md-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
       <h2 class="md-title-md">当前队列</h2>
       <div class="flex flex-wrap items-center gap-2">
         <MdButton
@@ -456,22 +466,30 @@ onBeforeUnmount(() => {
           :options="kindOptions"
           size="sm"
           full-width
-          @update:model-value="(val) => (enqueueForm.kind = val as 'run_tasks' | 'single_task' | 'login_session')"
+          @update:model-value="switchEnqueueKind"
         />
       </div>
 
-      <div>
-        <label class="md-field-label">账号标签</label>
-        <input v-model="enqueueForm.account_tag" class="md-input font-mono text-xs" />
-      </div>
+      <div class="md-slide-viewport">
+        <Transition :name="kindSlide" mode="out-in">
+          <div :key="enqueueForm.kind" class="space-y-3">
+            <div>
+              <label class="md-field-label">账号标签</label>
+              <input v-model="enqueueForm.account_tag" class="md-input font-mono text-xs" />
+            </div>
 
-      <div v-if="enqueueForm.kind !== 'login_session'">
-        <label class="md-field-label">任务列表（逗号分隔）</label>
-        <input
-          v-model="enqueueForm.tasks_text"
-          :placeholder="DEFAULT_TASK_BY_GAME[enqueueForm.game_id] || 'main'"
-          class="md-input font-mono text-xs"
-        />
+            <div v-if="enqueueForm.kind !== 'login_session'">
+              <label class="md-field-label">
+                {{ enqueueForm.kind === 'single_task' ? '单任务名称' : '任务列表（逗号分隔）' }}
+              </label>
+              <input
+                v-model="enqueueForm.tasks_text"
+                :placeholder="DEFAULT_TASK_BY_GAME[enqueueForm.game_id] || 'main'"
+                class="md-input font-mono text-xs"
+              />
+            </div>
+          </div>
+        </Transition>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
